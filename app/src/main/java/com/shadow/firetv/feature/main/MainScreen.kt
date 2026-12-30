@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
@@ -78,14 +79,17 @@ import com.shadow.firetv.core.ui.components.LinearProgress
 import com.shadow.firetv.core.ui.components.LoadingIndicator
 import com.shadow.firetv.core.ui.components.TvActionButton
 import com.shadow.firetv.core.ui.components.TvTextField
+import com.shadow.firetv.core.ui.components.isCompactWidth
+import com.shadow.firetv.core.ui.components.isTouchUi
+import com.shadow.firetv.core.ui.components.touchClick
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 const val GRID_COLUMNS = 5
+private const val COMPACT_GRID_COLUMNS = 3
 private const val CONTINUE_COLUMNS = 3
-private const val LOAD_MORE_THRESHOLD = GRID_COLUMNS * 3
 
 data class MainActions(
     val onSidebarSelect: (Int) -> Unit,
@@ -120,8 +124,9 @@ fun MainScreen(state: MainUiState, isSplashVisible: Boolean, actions: MainAction
     }
     val gridState = gridStates.getOrPut(gridKey) { LazyGridState() }
 
+    val touch = isTouchUi()
     LaunchedEffect(isSplashVisible) {
-        if (!isSplashVisible) runCatching { selectedItemFocus.requestFocus() }
+        if (!isSplashVisible && !touch) runCatching { selectedItemFocus.requestFocus() }
     }
 
     LaunchedEffect(focusResultsPending, state.isLoading, state.movies, state.mode) {
@@ -133,56 +138,111 @@ fun MainScreen(state: MainUiState, isSplashVisible: Boolean, actions: MainAction
         }
     }
 
+    val compact = isCompactWidth()
+    val clearSearch = {
+        if (searchText.isNotEmpty()) {
+            searchText = ""
+            actions.onSearchChange("")
+        }
+    }
+    val onSelect: (Int) -> Unit = { index ->
+        clearSearch()
+        actions.onSidebarSelect(index)
+    }
+    val onSearchChange: (String) -> Unit = {
+        searchText = it
+        actions.onSearchChange(it.trim())
+    }
+    val onSearchSubmit = {
+        if (searchText.isNotBlank()) {
+            focusResultsPending = !touch
+            actions.onSearchChange(searchText.trim())
+        }
+    }
+    val layout = GridLayout(
+        posterColumns = if (compact) COMPACT_GRID_COLUMNS else GRID_COLUMNS,
+        continueColumns = if (compact) 1 else CONTINUE_COLUMNS,
+        spacing = if (compact) 12.dp else 22.dp
+    )
+
     ScreenBackground {
-        Row(Modifier.fillMaxSize()) {
-            Sidebar(
-                state = state,
-                searchText = searchText,
-                selectedItemFocus = selectedItemFocus,
-                searchFocus = searchFocus,
-                onSearchDown = {
-                    hasSearchResults && runCatching { firstResultFocus.requestFocus() }.isSuccess
-                },
-                onSearchChange = {
-                    searchText = it
-                    actions.onSearchChange(it.trim())
-                },
-                onSearchSubmit = {
-                    if (searchText.isNotBlank()) {
-                        focusResultsPending = true
-                        actions.onSearchChange(searchText.trim())
+        if (compact) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp)) {
+                    AppTitleRow(actions.onOpenSettings)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.padding(end = 8.dp)) {
+                        SearchField(searchText, onSearchChange, onSearchSubmit, Modifier.focusRequester(searchFocus))
                     }
-                },
-                onSelect = { index ->
-                    if (searchText.isNotEmpty()) {
-                        searchText = ""
-                        actions.onSearchChange("")
-                    }
-                    actions.onSidebarSelect(index)
-                },
-                onOpenSettings = actions.onOpenSettings
-            )
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 32.dp, end = 48.dp, top = 28.dp)
-            ) {
-                ContentHeader(state)
-                Spacer(Modifier.height(18.dp))
-                if (state.mode == MainMode.GENRE && state.sidebarItems.size > BASE_SECTION_COUNT) {
-                    GenreChips(state, onSelect = { index ->
-                        if (searchText.isNotEmpty()) {
-                            searchText = ""
-                            actions.onSearchChange("")
-                        }
-                        actions.onSidebarSelect(index)
-                    })
-                    Spacer(Modifier.height(18.dp))
                 }
-                Box(Modifier.fillMaxSize()) {
-                    MainContent(state, gridState, firstResultFocus, exitContentLeft, actions)
-                }
+                MainBody(
+                    state = state,
+                    layout = layout,
+                    gridState = gridState,
+                    firstResultFocus = firstResultFocus,
+                    onExitLeft = exitContentLeft,
+                    onSelect = onSelect,
+                    actions = actions,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                )
+                BottomNav(state, onSelect)
             }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Sidebar(
+                    state = state,
+                    searchText = searchText,
+                    selectedItemFocus = selectedItemFocus,
+                    searchFocus = searchFocus,
+                    onSearchDown = {
+                        hasSearchResults && runCatching { firstResultFocus.requestFocus() }.isSuccess
+                    },
+                    onSearchChange = onSearchChange,
+                    onSearchSubmit = onSearchSubmit,
+                    onSelect = onSelect,
+                    onOpenSettings = actions.onOpenSettings
+                )
+                MainBody(
+                    state = state,
+                    layout = layout,
+                    gridState = gridState,
+                    firstResultFocus = firstResultFocus,
+                    onExitLeft = exitContentLeft,
+                    onSelect = onSelect,
+                    actions = actions,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 32.dp, end = 48.dp, top = 28.dp)
+                )
+            }
+        }
+    }
+}
+
+private data class GridLayout(val posterColumns: Int, val continueColumns: Int, val spacing: Dp)
+
+@Composable
+private fun MainBody(
+    state: MainUiState,
+    layout: GridLayout,
+    gridState: LazyGridState,
+    firstResultFocus: FocusRequester,
+    onExitLeft: () -> Boolean,
+    onSelect: (Int) -> Unit,
+    actions: MainActions,
+    modifier: Modifier
+) {
+    Column(modifier) {
+        ContentHeader(state)
+        Spacer(Modifier.height(18.dp))
+        if (state.mode == MainMode.GENRE && state.sidebarItems.size > BASE_SECTION_COUNT) {
+            GenreChips(state, onSelect = onSelect)
+            Spacer(Modifier.height(18.dp))
+        }
+        Box(Modifier.fillMaxSize()) {
+            MainContent(state, layout, gridState, firstResultFocus, onExitLeft, actions)
         }
     }
 }
@@ -222,7 +282,7 @@ private fun ContentHeader(state: MainUiState) {
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                stringResource(R.string.main_source_chip, state.selectedSource.displayName),
+                if (isCompactWidth()) state.selectedSource.displayName else stringResource(R.string.main_source_chip, state.selectedSource.displayName),
                 style = MaterialTheme.typography.labelLarge,
                 color = BljadflixColors.TextPrimary
             )
@@ -230,13 +290,14 @@ private fun ContentHeader(state: MainUiState) {
     }
     if (state.mode == MainMode.CONTINUE_WATCHING && state.continueWatchingItems.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.continue_watching_hint), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextMuted)
+        Text(stringResource(if (isTouchUi()) R.string.continue_watching_hint_touch else R.string.continue_watching_hint), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextMuted)
     }
 }
 
 @Composable
 private fun BoxScope.MainContent(
     state: MainUiState,
+    layout: GridLayout,
     gridState: LazyGridState,
     firstResultFocus: FocusRequester,
     onExitLeft: () -> Boolean,
@@ -249,11 +310,11 @@ private fun BoxScope.MainContent(
             if (state.isLoading && isContentEmpty) {
                 LoadingIndicator(Modifier.align(Alignment.Center))
             } else {
-                ContinueWatchingList(state.continueWatchingItems, onExitLeft, actions)
+                ContinueWatchingList(state.continueWatchingItems, layout, onExitLeft, actions)
             }
         }
-        state.isLoading && state.movies.isEmpty() -> SkeletonGrid()
-        else -> MovieGrid(state, gridState, firstResultFocus, onExitLeft, actions)
+        state.isLoading && state.movies.isEmpty() -> SkeletonGrid(layout)
+        else -> MovieGrid(state, layout, gridState, firstResultFocus, onExitLeft, actions)
     }
 }
 
@@ -288,34 +349,12 @@ private fun Sidebar(
             .background(BljadflixColors.Sidebar)
             .padding(start = 28.dp, end = 20.dp, top = 28.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.size(44.dp),
-                colors = IconButtonDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = BljadflixColors.TextSecondary,
-                    focusedContainerColor = BljadflixColors.TextPrimary,
-                    focusedContentColor = BljadflixColors.Background
-                )
-            ) {
-                Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.main_settings), modifier = Modifier.size(22.dp))
-            }
-        }
+        AppTitleRow(onOpenSettings)
         Spacer(Modifier.height(20.dp))
-        TvTextField(
-            value = searchText,
-            onValueChange = onSearchChange,
-            placeholder = stringResource(R.string.main_search_hint),
-            imeAction = ImeAction.Search,
-            leadingIcon = painterResource(R.drawable.ic_search),
-            onImeAction = onSearchSubmit,
+        SearchField(
+            searchText = searchText,
+            onSearchChange = onSearchChange,
+            onSearchSubmit = onSearchSubmit,
             modifier = Modifier
                 .focusRequester(searchFocus)
                 .onPreviewKeyEvent { it.isKeyDown(Key.DirectionDown) && onSearchDown() }
@@ -330,8 +369,7 @@ private fun Sidebar(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             itemsIndexed(state.sidebarItems.take(BASE_SECTION_COUNT), key = { _, item -> item }) { index, _ ->
-                val selected = index == state.selectedSidebarIndex ||
-                    (index == ALL_SERIES_INDEX && state.selectedSidebarIndex > ALL_SERIES_INDEX)
+                val selected = isNavSelected(state, index)
                 val currentSelected by rememberUpdatedState(state.selectedSidebarIndex)
                 SidebarItem(
                     label = stringResource(NAV_LABELS[index]),
@@ -350,6 +388,95 @@ private fun Sidebar(
     }
 }
 
+@Composable
+private fun AppTitleRow(onOpenSettings: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier
+                .size(44.dp)
+                .touchClick(onClick = onOpenSettings),
+            colors = IconButtonDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = BljadflixColors.TextSecondary,
+                focusedContainerColor = BljadflixColors.TextPrimary,
+                focusedContentColor = BljadflixColors.Background
+            )
+        ) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.main_settings), modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun SearchField(searchText: String, onSearchChange: (String) -> Unit, onSearchSubmit: () -> Unit, modifier: Modifier) {
+    TvTextField(
+        value = searchText,
+        onValueChange = onSearchChange,
+        placeholder = stringResource(R.string.main_search_hint),
+        imeAction = ImeAction.Search,
+        leadingIcon = painterResource(R.drawable.ic_search),
+        onImeAction = onSearchSubmit,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun BottomNav(state: MainUiState, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BljadflixColors.Sidebar)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        repeat(BASE_SECTION_COUNT) { index ->
+            val selected = isNavSelected(state, index)
+            val color = if (selected) MaterialTheme.colorScheme.primary else BljadflixColors.TextSecondary
+            Surface(
+                selected = selected,
+                onClick = { onSelect(index) },
+                modifier = Modifier
+                    .weight(1f)
+                    .touchClick { onSelect(index) },
+                shape = SelectableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                scale = SelectableSurfaceDefaults.scale(focusedScale = 1f),
+                colors = SelectableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = Color.Transparent,
+                    focusedContainerColor = BljadflixColors.SurfaceElevated,
+                    focusedSelectedContainerColor = BljadflixColors.SurfaceElevated
+                )
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(painterResource(NAV_ICONS[index]), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(NAV_LABELS[index]),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun isNavSelected(state: MainUiState, index: Int): Boolean =
+    index == state.selectedSidebarIndex || (index == ALL_SERIES_INDEX && state.selectedSidebarIndex > ALL_SERIES_INDEX)
+
 private const val BASE_SECTION_COUNT = 3
 private const val ALL_SERIES_INDEX = 2
 private val NAV_LABELS = listOf(R.string.main_title_continue, R.string.main_title_watchlist, R.string.main_title_all)
@@ -365,7 +492,9 @@ private fun SidebarItem(label: String, icon: Painter, selected: Boolean, onClick
     Surface(
         selected = selected,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .touchClick(onClick = onClick),
         shape = SelectableSurfaceDefaults.shape(shape),
         scale = SelectableSurfaceDefaults.scale(focusedScale = 1.04f),
         colors = SelectableSurfaceDefaults.colors(
@@ -405,6 +534,7 @@ private fun GenreChips(state: MainUiState, onSelect: (Int) -> Unit) {
             Surface(
                 selected = selected,
                 onClick = { onSelect(index) },
+                modifier = Modifier.touchClick { onSelect(index) },
                 shape = SelectableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 scale = SelectableSurfaceDefaults.scale(focusedScale = 1.06f),
                 colors = SelectableSurfaceDefaults.colors(
@@ -428,6 +558,7 @@ private fun GenreChips(state: MainUiState, onSelect: (Int) -> Unit) {
 @Composable
 private fun MovieGrid(
     state: MainUiState,
+    layout: GridLayout,
     gridState: LazyGridState,
     firstResultFocus: FocusRequester,
     onExitLeft: () -> Boolean,
@@ -441,19 +572,19 @@ private fun MovieGrid(
         }
             .distinctUntilChanged()
             .collect { (last, total) ->
-                if (total > 0 && last >= total - LOAD_MORE_THRESHOLD) onLoadMore()
+                if (total > 0 && last >= total - layout.posterColumns * 3) onLoadMore()
             }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(GRID_COLUMNS),
+        columns = GridCells.Fixed(layout.posterColumns),
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
             .focusRestorer(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp)
+        horizontalArrangement = Arrangement.spacedBy(layout.spacing),
+        verticalArrangement = Arrangement.spacedBy(layout.spacing + 4.dp)
     ) {
         itemsIndexed(state.movies, key = { _, movie -> "${movie.source}:${movie.id}" }) { index, movie ->
             PosterCard(
@@ -462,12 +593,12 @@ private fun MovieGrid(
                 modifier = Modifier
                     .then(if (index == 0) Modifier.focusRequester(firstResultFocus) else Modifier)
                     .onPreviewKeyEvent {
-                        index % GRID_COLUMNS == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
+                        index % layout.posterColumns == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
                     }
             )
         }
         if (state.isEndOfList && state.movies.isNotEmpty()) {
-            item(span = { GridItemSpan(GRID_COLUMNS) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     stringResource(R.string.main_end_of_list),
                     style = MaterialTheme.typography.bodyMedium,
@@ -476,7 +607,7 @@ private fun MovieGrid(
                 )
             }
         } else if (state.isLoading && state.movies.isNotEmpty()) {
-            item(span = { GridItemSpan(GRID_COLUMNS) }) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     LoadingIndicator(size = 32.dp)
                 }
@@ -495,7 +626,8 @@ private fun PosterCard(movie: Movie, onClick: () -> Unit, modifier: Modifier = M
                 interactionSource = interactionSource,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 3f),
+                    .aspectRatio(2f / 3f)
+                    .touchClick(onClick = onClick),
                 shape = CardDefaults.shape(RoundedCornerShape(12.dp)),
                 scale = CardDefaults.scale(focusedScale = 1.08f),
                 border = CardDefaults.border(
@@ -528,15 +660,15 @@ private fun PosterCard(movie: Movie, onClick: () -> Unit, modifier: Modifier = M
 }
 
 @Composable
-private fun SkeletonGrid() {
+private fun SkeletonGrid(layout: GridLayout) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(GRID_COLUMNS),
+        columns = GridCells.Fixed(layout.posterColumns),
         userScrollEnabled = false,
         contentPadding = PaddingValues(top = 8.dp, start = 4.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp)
+        horizontalArrangement = Arrangement.spacedBy(layout.spacing),
+        verticalArrangement = Arrangement.spacedBy(layout.spacing + 4.dp)
     ) {
-        items(GRID_COLUMNS * 3) {
+        items(layout.posterColumns * 3) {
             Column {
                 Box(
                     Modifier
@@ -560,15 +692,15 @@ private fun SkeletonGrid() {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ContinueWatchingList(items: List<ContinueWatchingItem>, onExitLeft: () -> Boolean, actions: MainActions) {
+private fun ContinueWatchingList(items: List<ContinueWatchingItem>, layout: GridLayout, onExitLeft: () -> Boolean, actions: MainActions) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(CONTINUE_COLUMNS),
+        columns = GridCells.Fixed(layout.continueColumns),
         modifier = Modifier
             .fillMaxSize()
             .focusRestorer(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp)
+        horizontalArrangement = Arrangement.spacedBy(layout.spacing),
+        verticalArrangement = Arrangement.spacedBy(layout.spacing + 4.dp)
     ) {
         itemsIndexed(items, key = { _, item -> "${item.source}:${item.id}:${item.episode_id}" }) { index, item ->
             ContinueWatchingCard(
@@ -576,7 +708,7 @@ private fun ContinueWatchingList(items: List<ContinueWatchingItem>, onExitLeft: 
                 onClick = { actions.onContinueClick(item) },
                 onOptions = { actions.onContinueOptions(item) },
                 modifier = Modifier.onPreviewKeyEvent {
-                    index % CONTINUE_COLUMNS == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
+                    index % layout.continueColumns == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
                 }
             )
         }
@@ -613,7 +745,8 @@ private fun ContinueWatchingCard(
                 interactionSource = interactionSource,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                    .aspectRatio(16f / 9f)
+                    .touchClick(onLongClick = onOptions, onClick = onClick),
                 shape = CardDefaults.shape(shape),
                 scale = CardDefaults.scale(focusedScale = 1.06f),
                 border = CardDefaults.border(

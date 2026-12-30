@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +70,9 @@ import com.shadow.firetv.core.ui.components.CoverImage
 import com.shadow.firetv.core.ui.components.LinearProgress
 import com.shadow.firetv.core.ui.components.LoadingIndicator
 import com.shadow.firetv.core.ui.components.TvActionButton
+import com.shadow.firetv.core.ui.components.isCompactWidth
+import com.shadow.firetv.core.ui.components.isTouchUi
+import com.shadow.firetv.core.ui.components.touchClick
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
 import kotlin.math.ceil
@@ -102,9 +107,11 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
     val continueEpisode = state.continueEpisode
     val targetIndex = state.currentEpisodes.indexOfFirst { it.id == continueEpisode?.id }.takeIf { it != -1 } ?: 0
 
-    LaunchedEffect(Unit) { runCatching { watchlistFocus.requestFocus() } }
+    val touch = isTouchUi()
+    val compact = isCompactWidth()
+    LaunchedEffect(Unit) { if (!touch) runCatching { watchlistFocus.requestFocus() } }
     LaunchedEffect(continueEpisode != null) {
-        if (continueEpisode != null && !initialFocusDone) {
+        if (continueEpisode != null && !initialFocusDone && !touch) {
             initialFocusDone = true
             runCatching { continueFocus.requestFocus() }
         }
@@ -127,27 +134,23 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             Row(
                 Modifier
                     .fillMaxSize()
-                    .padding(start = 48.dp, end = 48.dp, top = 32.dp)
+                    .padding(start = if (compact) 16.dp else 48.dp, end = if (compact) 16.dp else 48.dp, top = if (compact) 16.dp else 32.dp)
             ) {
-                Box(
-                    Modifier
-                        .width(240.dp)
-                        .height(360.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                ) {
-                    CoverImage(state.coverUrl, state.source, state.contentId, state.title, Modifier.fillMaxSize())
+                if (!compact) {
+                    DetailCover(state, Modifier.width(240.dp).height(360.dp))
+                    Spacer(Modifier.width(36.dp))
                 }
-                Spacer(Modifier.width(36.dp))
                 CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 40.dp, start = 8.dp, end = 8.dp),
+                        contentPadding = PaddingValues(bottom = 40.dp, start = if (compact) 0.dp else 8.dp, end = if (compact) 0.dp else 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
                             DetailHeader(
                                 state = state,
+                                compact = compact,
                                 allEpisodes = allEpisodes,
                                 continueFocus = continueFocus,
                                 watchlistFocus = watchlistFocus,
@@ -180,10 +183,18 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun DetailCover(state: SeriesDetailUiState, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(18.dp))) {
+        CoverImage(state.coverUrl, state.source, state.contentId, state.title, Modifier.fillMaxSize())
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DetailHeader(
     state: SeriesDetailUiState,
+    compact: Boolean,
     allEpisodes: List<Episode>,
     continueFocus: FocusRequester,
     watchlistFocus: FocusRequester,
@@ -194,9 +205,13 @@ private fun DetailHeader(
 ) {
     val scrollToTop = Modifier.onFocusChanged { if (it.isFocused) onActionsFocused() }
     Column {
+        if (compact) {
+            DetailCover(state, Modifier.width(140.dp).height(210.dp).align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             state.title,
-            style = MaterialTheme.typography.displaySmall,
+            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
             color = BljadflixColors.TextPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -214,7 +229,7 @@ private fun DetailHeader(
                 meta.joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall,
                 color = BljadflixColors.TextSecondary,
-                maxLines = 1,
+                maxLines = if (compact) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -224,13 +239,13 @@ private fun DetailHeader(
                 state.description,
                 style = MaterialTheme.typography.bodyLarge,
                 color = BljadflixColors.TextBody,
-                maxLines = 3,
+                maxLines = if (compact) 5 else 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(24.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val continueEpisode = state.continueEpisode
             if (continueEpisode != null) {
                 val hasWatched = allEpisodes.any { it.last_watched_at > 0 || it.progress_seconds > 0 }
@@ -268,6 +283,7 @@ private fun DetailHeader(
                 enabled = !state.isReindexing,
                 modifier = Modifier
                     .size(52.dp)
+                    .touchClick(enabled = !state.isReindexing, onClick = actions.onReindex)
                     .then(scrollToTop),
                 colors = IconButtonDefaults.colors(
                     containerColor = BljadflixColors.SurfaceElevated,
@@ -353,7 +369,9 @@ private fun SeasonTabs(
                 selected = index == selectedIndex,
                 onFocus = { if (season != state.selectedSeason) onSelectSeason(season) },
                 onClick = { onTabsDown() },
-                modifier = if (index == selectedIndex) Modifier.focusRequester(selectedTabFocus) else Modifier,
+                modifier = Modifier
+                    .touchClick { onSelectSeason(season) }
+                    .then(if (index == selectedIndex) Modifier.focusRequester(selectedTabFocus) else Modifier),
                 colors = TabDefaults.pillIndicatorTabColors(
                     contentColor = BljadflixColors.TextSecondary,
                     selectedContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -395,7 +413,9 @@ private fun EpisodeRow(episode: Episode, isContinue: Boolean, onClick: () -> Uni
     }
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .touchClick(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         colors = ClickableSurfaceDefaults.colors(

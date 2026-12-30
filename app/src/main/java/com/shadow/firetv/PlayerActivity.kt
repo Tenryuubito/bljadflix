@@ -29,8 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.webkit.WebViewCompat
@@ -41,16 +44,17 @@ import com.shadow.firetv.feature.player.PlayerEvent
 import com.shadow.firetv.feature.player.PlayerOverlay
 import com.shadow.firetv.feature.player.PlayerPanel
 import com.shadow.firetv.feature.player.PlayerPanelActions
+import com.shadow.firetv.feature.player.PlayerTouchActions
 import com.shadow.firetv.feature.player.PlayerUiState
 import com.shadow.firetv.feature.player.PlayerViewModel
 import com.shadow.firetv.feature.player.SeekAccelerator
 import com.shadow.firetv.feature.player.formatPlaybackTime
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class PlayerActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -83,7 +87,14 @@ class PlayerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        webView = WebView(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        webView = WebView(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            keepScreenOn = true
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
         val panelActions = PlayerPanelActions(
             onNext = {
                 hidePanel()
@@ -103,6 +114,31 @@ class PlayerActivity : AppCompatActivity() {
             },
             onClose = { if (panelMode == PlayerPanel.ERROR) finish() else hidePanel() }
         )
+        val touchActions = PlayerTouchActions(
+            onTap = {
+                if (panelMode == null) {
+                    if (controlsVisible.value) hideControls() else showControls()
+                }
+            },
+            onSeek = { direction ->
+                showControls()
+                seekBy(direction, DPAD_SEEK_SECONDS, isRepeat = false)
+            },
+            onSeekTo = { fraction ->
+                showControls()
+                val duration = viewModel.uiState.value.duration
+                if (duration > 0f) seekTo(duration * fraction)
+            },
+            onPlayPause = {
+                showControls()
+                togglePlayPause()
+            },
+            onOptions = { showPanel(PlayerPanel.OPTIONS) },
+            onBack = { finish() },
+            onPlayNext = { viewModel.skipToNextEpisode() },
+            onCancelNext = { viewModel.cancelCountdown() },
+            onKeepVisible = { showControls() }
+        )
 
         setContent {
             BljadflixTheme {
@@ -119,7 +155,8 @@ class PlayerActivity : AppCompatActivity() {
                         seekText = seekText.value,
                         panel = panelState.value,
                         showSpinner = state.isLoading || (isPageLoading.value && state.errorMessage == null),
-                        actions = panelActions
+                        actions = panelActions,
+                        touch = touchActions
                     )
                 }
             }
@@ -346,13 +383,13 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun handleSeekKey(direction: Int, baseSeconds: Int, event: KeyEvent) {
+    private fun seekBy(direction: Int, baseSeconds: Int, isRepeat: Boolean) {
         val state = viewModel.uiState.value
         if (state.duration <= 0f) return
         val preview = seekAccelerator.step(
             direction = direction,
             baseSeconds = baseSeconds,
-            isRepeat = event.repeatCount > 0,
+            isRepeat = isRepeat,
             currentPosition = state.currentTime,
             duration = state.duration,
             nowMs = SystemClock.uptimeMillis()
@@ -371,6 +408,11 @@ class PlayerActivity : AppCompatActivity() {
         controlsVisible.value = true
         hideHandler.removeCallbacks(hideRunnable)
         hideHandler.postDelayed(hideRunnable, 3500)
+    }
+
+    private fun hideControls() {
+        hideHandler.removeCallbacks(hideRunnable)
+        controlsVisible.value = false
     }
 
     private fun showSeekIndicator(text: String) {
@@ -404,10 +446,10 @@ class PlayerActivity : AppCompatActivity() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                 if (event.repeatCount == 0) togglePlayPause()
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> handleSeekKey(-1, DPAD_SEEK_SECONDS, event)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> handleSeekKey(1, DPAD_SEEK_SECONDS, event)
-            KeyEvent.KEYCODE_MEDIA_REWIND -> handleSeekKey(-1, MEDIA_SEEK_SECONDS, event)
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> handleSeekKey(1, MEDIA_SEEK_SECONDS, event)
+            KeyEvent.KEYCODE_DPAD_LEFT -> seekBy(-1, DPAD_SEEK_SECONDS, event.repeatCount > 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> seekBy(1, DPAD_SEEK_SECONDS, event.repeatCount > 0)
+            KeyEvent.KEYCODE_MEDIA_REWIND -> seekBy(-1, MEDIA_SEEK_SECONDS, event.repeatCount > 0)
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seekBy(1, MEDIA_SEEK_SECONDS, event.repeatCount > 0)
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (event.repeatCount == 0 && state.showNextEpisodeCard) viewModel.skipToNextEpisode()
             }

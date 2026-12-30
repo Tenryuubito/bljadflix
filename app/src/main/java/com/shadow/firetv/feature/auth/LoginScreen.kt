@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,9 @@ import androidx.tv.material3.Text
 import com.shadow.firetv.R
 import com.shadow.firetv.core.ui.components.LoadingIndicator
 import com.shadow.firetv.core.ui.components.TvTextField
+import com.shadow.firetv.core.ui.components.isCompactWidth
+import com.shadow.firetv.core.ui.components.isTouchUi
+import com.shadow.firetv.core.ui.components.touchClick
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
 
@@ -46,16 +50,19 @@ fun LoginScreen(
     onSubmit: () -> Unit
 ) {
     val usernameFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { usernameFocus.requestFocus() }
+    val touch = isTouchUi()
+    LaunchedEffect(Unit) { if (!touch) usernameFocus.requestFocus() }
 
     ScreenBackground {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .width(520.dp)
+                .padding(20.dp)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .background(BljadflixColors.Surface.copy(alpha = 0.92f), RoundedCornerShape(24.dp))
                 .border(BorderStroke(1.dp, BljadflixColors.Border), RoundedCornerShape(24.dp))
-                .padding(horizontal = 40.dp, vertical = 36.dp),
+                .padding(horizontal = if (isCompactWidth()) 24.dp else 40.dp, vertical = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Image(
@@ -108,7 +115,9 @@ fun LoginScreen(
             Button(
                 onClick = onSubmit,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .touchClick(enabled = !state.isLoading, onClick = onSubmit),
                 colors = ButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,

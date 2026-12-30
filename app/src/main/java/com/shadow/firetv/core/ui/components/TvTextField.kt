@@ -79,7 +79,8 @@ fun TvTextField(
         onClick = { editing = true },
         modifier = modifier
             .fillMaxWidth()
-            .focusRequester(surfaceFocus),
+            .focusRequester(surfaceFocus)
+            .touchClick { editing = true },
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         colors = ClickableSurfaceDefaults.colors(

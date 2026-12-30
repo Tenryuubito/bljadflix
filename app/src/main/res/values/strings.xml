@@ -56,6 +56,7 @@
     <string name="btn_retry">Erneut versuchen</string>
     <string name="dialog_cancel">Abbrechen</string>
     <string name="continue_watching_hint">Tipp: OK gedrückt halten oder ☰ drücken für weitere Optionen</string>
+    <string name="continue_watching_hint_touch">Tipp: Lange drücken für weitere Optionen</string>
     <string name="continue_option_play">▶ Weiterschauen (S%1$dE%2$d)</string>
     <string name="continue_option_series">Zur Serie</string>
     <string name="continue_option_remove">Aus „Weiterschauen“ entfernen</string>
@@ -67,6 +68,13 @@
     <string name="seek_indicator">%1$s · %2$s</string>
     <string name="player_play_pause">Wiedergabe / Pause</string>
     <string name="player_controls_hint">◀ ▶ Spulen (halten = schneller) · ▲ / ☰ Optionen</string>
+    <string name="player_touch_hint">Doppelt tippen links oder rechts: 10 s spulen</string>
+    <string name="player_back">Zurück</string>
+    <string name="player_options">Optionen</string>
+    <string name="player_seek_back">10 Sekunden zurück</string>
+    <string name="player_seek_forward">10 Sekunden vor</string>
+    <string name="player_play_now">Jetzt abspielen</string>
+    <string name="player_cancel">Abbrechen</string>
     <string name="player_episode_label">Staffel %1$d · Folge %2$d</string>
     <string name="player_resumed">Fortgesetzt bei %1$s</string>
     <string name="player_next_episode">Nächste Folge</string>

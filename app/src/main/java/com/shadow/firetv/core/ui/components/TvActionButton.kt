@@ -43,7 +43,7 @@ fun TvActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
+        modifier = modifier.touchClick(enabled = enabled, onClick = onClick),
         shape = ButtonDefaults.shape(shape),
         scale = ButtonDefaults.scale(focusedScale = 1.04f),
         contentPadding = PaddingValues(horizontal = if (pill) 26.dp else 22.dp, vertical = 14.dp),

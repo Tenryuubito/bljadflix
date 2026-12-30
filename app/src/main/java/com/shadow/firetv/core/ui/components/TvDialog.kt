@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +36,8 @@ fun TvDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .background(BljadflixColors.Surface, RoundedCornerShape(20.dp))
                 .border(BorderStroke(1.dp, BljadflixColors.Border), RoundedCornerShape(20.dp))
                 .padding(32.dp),
@@ -59,5 +60,6 @@ fun TvDialog(
             }
         }
     }
-    LaunchedEffect(Unit) { firstAction.requestFocus() }
+    val touch = isTouchUi()
+    LaunchedEffect(Unit) { if (!touch) firstAction.requestFocus() }
 }
