@@ -191,7 +191,7 @@ class MainViewModel(
         repository.checkAuthStatus().onSuccess { status ->
             if (!status.is_valid) {
                 authManager.clearSession()
-                _events.emit(MainEvent.NavigateToLogin(status.message ?: "Sitzung abgelaufen oder auf einem anderen Gerät angemeldet"))
+                _events.emit(MainEvent.NavigateToLogin(status.message ?: "Sitzung abgelaufen, bitte neu anmelden"))
                 isValid = false
             }
         }.onFailure {
@@ -227,7 +227,7 @@ class MainViewModel(
             repository.checkAuthStatus().onSuccess { status ->
                 if (!status.is_valid) {
                     authManager.clearSession()
-                    _events.emit(MainEvent.NavigateToLogin(status.message ?: "Sitzung abgelaufen oder auf einem anderen Gerät angemeldet"))
+                    _events.emit(MainEvent.NavigateToLogin(status.message ?: "Sitzung abgelaufen, bitte neu anmelden"))
                 }
             }.onFailure {
                 if (!authManager.isLoggedIn()) {

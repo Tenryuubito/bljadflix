@@ -1000,7 +1000,7 @@ def get_dashboard_html() -> str:
                                     '<span class="px-2.5 py-1 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">Gesperrt</span>'
                                 }
                             </td>
-                            <td class="p-3 text-xs text-slate-400 font-mono">${u.device_id ? `${u.device_name || 'Gerät'} (${u.device_id})` : 'Keine aktive Sitzung'}</td>
+                            <td class="p-3 text-xs text-slate-400 font-mono">${u.session_count ? `${u.session_count} ${u.session_count === 1 ? 'Gerät' : 'Geräte'}: ${escapeHtml(u.device_names)}` : 'Keine aktive Sitzung'}</td>
                             <td class="p-3 text-center font-bold text-accentblue">${u.watch_count || 0}</td>
                             <td class="p-3 text-right space-x-2">
                             <td class="p-3 text-right space-x-2">

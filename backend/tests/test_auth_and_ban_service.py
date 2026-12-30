@@ -164,6 +164,32 @@ class TestAuthAndBanService(unittest.TestCase):
         self.assertEqual(self.client.get("/sources", headers=auth).status_code, 409)
         self.assertEqual(self.client.get("/sources", headers={**auth, "X-Device-ID": "fremd"}).status_code, 409)
 
+    def test_one_account_can_be_logged_in_on_several_devices(self):
+        code = f"{uuid.uuid4().int % 900000 + 100000}"
+        user = self._create_user(code)
+
+        def login(device_id):
+            return self.auth_service.login(
+                LoginRequest(username=user["username"], password=code, device_id=device_id),
+                client_ip="192.168.1.161"
+            )["token"]
+
+        def status(token, device_id):
+            return self.client.get("/sources", headers={"Authorization": f"Bearer {token}", "X-Device-ID": device_id}).status_code
+
+        tv = login("device_tv")
+        phone = login("device_phone")
+        self.assertEqual(status(tv, "device_tv"), 200)
+        self.assertEqual(status(phone, "device_phone"), 200)
+
+        tv_again = login("device_tv")
+        self.assertEqual(status(tv, "device_tv"), 401)
+        self.assertEqual(status(tv_again, "device_tv"), 200)
+
+        self.client.post("/auth/logout", headers={"Authorization": f"Bearer {phone}", "X-Device-ID": "device_phone"})
+        self.assertEqual(status(phone, "device_phone"), 401)
+        self.assertEqual(status(tv_again, "device_tv"), 200)
+
     def _create_user(self, login_code: str) -> dict:
         user = self.auth_service.create_user(CreateUserRequest(username=f"user_{uuid.uuid4().hex[:8]}", login_code=login_code))
         self.addCleanup(self.auth_service.delete_user, user["id"])

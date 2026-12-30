@@ -66,16 +66,23 @@ class DatabaseManager:
                 ''')
                 
                 cursor.execute('''
-                    CREATE TABLE IF NOT EXISTS user_sessions (
-                        user_id INTEGER PRIMARY KEY,
-                        token TEXT NOT NULL UNIQUE,
+                    CREATE TABLE IF NOT EXISTS device_sessions (
+                        token TEXT PRIMARY KEY,
+                        user_id INTEGER NOT NULL,
                         device_id TEXT NOT NULL,
                         device_name TEXT,
                         logged_in_at REAL NOT NULL,
                         last_active_at REAL NOT NULL,
+                        UNIQUE (user_id, device_id),
                         FOREIGN KEY (user_id) REFERENCES users (id)
                     )
                 ''')
+                if cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_sessions'").fetchone():
+                    cursor.execute('''
+                        INSERT OR IGNORE INTO device_sessions (token, user_id, device_id, device_name, logged_in_at, last_active_at)
+                        SELECT token, user_id, device_id, device_name, logged_in_at, last_active_at FROM user_sessions
+                    ''')
+                    cursor.execute("DROP TABLE user_sessions")
 
                 cursor.execute('''
                     CREATE TABLE IF NOT EXISTS banned_devices (

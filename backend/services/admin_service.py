@@ -34,7 +34,7 @@ class AdminService:
                 stats["total_users"] = row[0] or 0
                 stats["active_users"] = row[1] or 0
 
-            cursor.execute("SELECT COUNT(*) FROM user_sessions")
+            cursor.execute("SELECT COUNT(*) FROM device_sessions")
             s_row = cursor.fetchone()
             if s_row:
                 stats["active_sessions"] = s_row[0] or 0
@@ -284,10 +284,10 @@ class AdminService:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT u.id, u.username, u.login_code, u.password, u.created_at, u.is_active,
-                       s.device_id, s.device_name, s.logged_in_at, s.last_active_at,
+                       (SELECT COUNT(*) FROM device_sessions WHERE user_id = u.id) as session_count,
+                       (SELECT GROUP_CONCAT(COALESCE(device_name, 'Gerät'), ', ') FROM device_sessions WHERE user_id = u.id) as device_names,
                        (SELECT COUNT(*) FROM watch_progress WHERE user_id = u.id) as watch_count
                 FROM users u
-                LEFT JOIN user_sessions s ON u.id = s.user_id
                 ORDER BY u.id ASC
             ''')
             return [dict(row) for row in cursor.fetchall()]
@@ -307,13 +307,13 @@ class AdminService:
     def reset_user_session(self, user_id: int) -> Dict[str, Any]:
         with self.db.get_user_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            cursor.execute("DELETE FROM device_sessions WHERE user_id = ?", (user_id,))
             conn.commit()
-            return {"status": "success", "message": "Sitzung erfolgreich zurückgesetzt"}
+            return {"status": "success", "message": "Alle Sitzungen des Benutzers wurden beendet"}
 
     def get_user_details(self, user_id: int) -> Dict[str, Any]:
         user_info = None
-        session_info = None
+        sessions = []
 
         with self.db.get_user_connection(row_factory=True) as conn:
             cursor = conn.cursor()
@@ -323,10 +323,11 @@ class AdminService:
                 return {"status": "error", "message": "Benutzer nicht gefunden"}
             user_info = dict(u_row)
 
-            cursor.execute("SELECT * FROM user_sessions WHERE user_id = ?", (user_id,))
-            s_row = cursor.fetchone()
-            if s_row:
-                session_info = dict(s_row)
+            cursor.execute(
+                "SELECT device_id, device_name, logged_in_at, last_active_at FROM device_sessions WHERE user_id = ? ORDER BY last_active_at DESC",
+                (user_id,)
+            )
+            sessions = [dict(row) for row in cursor.fetchall()]
 
             cursor.execute('''
                 SELECT
@@ -430,7 +431,7 @@ class AdminService:
         return {
             "status": "success",
             "user": user_info,
-            "session": session_info,
+            "sessions": sessions,
             "stats": {
                 "total_watch_hours": hours_val,
                 "total_watch_minutes_str": f"{int(hours_val)} Std. {mins_val} Min.",

@@ -138,7 +138,7 @@ def check_auth_status(
 
 @app.post("/auth/logout")
 def logout(user: dict = Depends(get_current_user)):
-    return auth_service.logout(user["user_id"])
+    return auth_service.logout(user["token"])
 
 
 @admin_router.post("/admin/users", response_model=UserDto)

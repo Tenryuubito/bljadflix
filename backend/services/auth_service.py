@@ -205,7 +205,7 @@ class AuthService:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT s.user_id, s.token, s.device_id, s.last_active_at, u.username, u.is_active
-                FROM user_sessions s
+                FROM device_sessions s
                 JOIN users u ON s.user_id = u.id
                 WHERE s.token = ?
             ''', (token,))
@@ -214,24 +214,25 @@ class AuthService:
             if not session or not session["is_active"]:
                 return None
 
-            if session["device_id"] and session["device_id"] != x_device_id:
+            if session["device_id"] != x_device_id:
                 raise HTTPException(
                     status_code=409,
-                    detail="Konto wird bereits auf einem anderen Gerät genutzt."
+                    detail="Sitzung gehört zu einem anderen Gerät. Bitte neu anmelden."
                 )
 
             now = time.time()
             if now - (session["last_active_at"] or 0) >= SESSION_ACTIVITY_INTERVAL_SECONDS:
                 conn.execute(
-                    "UPDATE user_sessions SET last_active_at = ? WHERE user_id = ?",
-                    (now, session["user_id"])
+                    "UPDATE device_sessions SET last_active_at = ? WHERE token = ?",
+                    (now, token)
                 )
                 conn.commit()
 
             return {
                 "user_id": session["user_id"],
                 "username": session["username"],
-                "device_id": session["device_id"]
+                "device_id": session["device_id"],
+                "token": token
             }
 
     def get_current_user(self, authorization: Optional[str], x_device_id: Optional[str]) -> Dict:
@@ -298,11 +299,10 @@ class AuthService:
             current_time = time.time()
 
             cursor.execute('''
-                INSERT INTO user_sessions (user_id, token, device_id, device_name, logged_in_at, last_active_at)
+                INSERT INTO device_sessions (user_id, token, device_id, device_name, logged_in_at, last_active_at)
                 VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
+                ON CONFLICT(user_id, device_id) DO UPDATE SET
                     token = excluded.token,
-                    device_id = excluded.device_id,
                     device_name = excluded.device_name,
                     logged_in_at = excluded.logged_in_at,
                     last_active_at = excluded.last_active_at
@@ -316,10 +316,10 @@ class AuthService:
                 "device_id": req.device_id
             }
 
-    def logout(self, user_id: int) -> dict:
+    def logout(self, token: str) -> dict:
         with self.db.get_user_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            cursor.execute("DELETE FROM device_sessions WHERE token = ?", (token,))
             conn.commit()
         return {"status": "success"}
 
@@ -350,9 +350,10 @@ class AuthService:
         with self.db.get_user_connection(row_factory=True) as conn:
             cursor = conn.cursor()
             cursor.execute('''
-                SELECT u.*, s.device_id as active_device_id
+                SELECT u.*, (
+                    SELECT device_id FROM device_sessions WHERE user_id = u.id ORDER BY last_active_at DESC LIMIT 1
+                ) as active_device_id
                 FROM users u
-                LEFT JOIN user_sessions s ON u.id = s.user_id
                 ORDER BY u.id ASC
             ''')
             return [dict(row) for row in cursor.fetchall()]
@@ -383,7 +384,7 @@ class AuthService:
             if not user:
                 raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
 
-            cursor.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            cursor.execute("DELETE FROM device_sessions WHERE user_id = ?", (user_id,))
             cursor.execute("DELETE FROM watch_progress WHERE user_id = ?", (user_id,))
             cursor.execute("DELETE FROM watchlist WHERE user_id = ?", (user_id,))
             cursor.execute("DELETE FROM watch_logs WHERE user_id = ?", (user_id,))
