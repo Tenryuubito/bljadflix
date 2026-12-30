@@ -128,6 +128,29 @@ class TestAuthAndBanService(unittest.TestCase):
         self.assertEqual(blocked.status_code, 403)
         self.assertEqual(allowed.status_code, 401)
 
+    def test_forwarded_for_header_is_used_behind_trusted_proxy_network(self):
+        self.auth_service.ban_device_manually(ip_address="198.51.100.9", device_name="Hinter Ingress")
+
+        with patch.dict(app_backend.config.data, {"trusted_proxies": ["testclient", "10.0.0.0/8"]}):
+            blocked = self.client.get("/movies", headers={"X-Forwarded-For": "198.51.100.9, 10.1.2.3"})
+            allowed = self.client.get("/movies", headers={"X-Forwarded-For": "198.51.100.9, 203.0.113.5, 10.1.2.3"})
+
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(allowed.status_code, 401)
+
+    def test_trusted_proxy_matches_addresses_and_networks(self):
+        with patch.dict(app_backend.config.data, {"trusted_proxies": ["10.0.0.0/8", "192.0.2.1", "kein-netz"]}):
+            self.assertTrue(app_backend.config.is_trusted_proxy("10.20.30.40"))
+            self.assertTrue(app_backend.config.is_trusted_proxy("192.0.2.1"))
+            self.assertFalse(app_backend.config.is_trusted_proxy("192.0.2.2"))
+            self.assertFalse(app_backend.config.is_trusted_proxy("testclient"))
+
+    def test_health_endpoint(self):
+        resp = self.client.get("/health")
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"status": "ok"})
+
     def test_session_requires_matching_device_id(self):
         code = f"{uuid.uuid4().int % 900000 + 100000}"
         user = self._create_user(code)

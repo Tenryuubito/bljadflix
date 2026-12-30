@@ -40,10 +40,13 @@ app = FastAPI(title="Fire TV Scraper Multi-Source Backend")
 
 def get_client_ip(request: Request) -> str:
     client_host = request.client.host if request.client else "127.0.0.1"
-    forwarded_for = request.headers.get("X-Forwarded-For")
-    if forwarded_for and client_host in config.trusted_proxies:
-        return forwarded_for.split(",")[-1].strip()
-    return client_host
+    if not config.is_trusted_proxy(client_host):
+        return client_host
+    forwarded = [ip.strip() for ip in request.headers.get("X-Forwarded-For", "").split(",") if ip.strip()]
+    for ip in reversed(forwarded):
+        if not config.is_trusted_proxy(ip):
+            return ip
+    return forwarded[0] if forwarded else client_host
 
 
 @app.middleware("http")
@@ -555,6 +558,11 @@ def trigger_index(
     return {"status": "success", "source": source or "all", "incremental": incremental}
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/app/version")
 def get_app_version():
     updates_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "updates")
@@ -635,5 +643,5 @@ app.include_router(admin_router)
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=config.backend_port)
+    uvicorn.run(app, host=config.backend_ip, port=config.backend_port)
 

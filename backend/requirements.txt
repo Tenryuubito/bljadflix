@@ -1,8 +1,8 @@
-fastapi
-uvicorn
-requests
-pydantic
-beautifulsoup4
-lxml
-apscheduler
-Pillow
+fastapi==0.170.2
+uvicorn==0.58.0
+requests==2.34.2
+pydantic==2.14.4
+beautifulsoup4==4.15.0
+lxml==6.2.1
+apscheduler==3.11.4
+Pillow==13.0.0

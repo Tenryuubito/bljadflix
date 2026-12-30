@@ -1,5 +1,6 @@
 import os
 import json
+import ipaddress
 import sys
 from typing import Optional
 
@@ -32,7 +33,7 @@ class Config:
 
     def _load_config(self) -> dict:
         if not os.path.exists(self.config_path):
-            print("FEHLER: config.json nicht gefunden! Bitte im Projekt-Hauptverzeichnis anlegen (siehe setup_server.sh).")
+            print(f"FEHLER: config.json nicht gefunden: {self.config_path}")
             sys.exit(1)
         with open(self.config_path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -75,6 +76,17 @@ class Config:
     def trusted_proxies(self) -> list:
         proxies = self.data.get("trusted_proxies", [])
         return [str(p).strip() for p in proxies] if isinstance(proxies, list) else []
+
+    def is_trusted_proxy(self, host: str) -> bool:
+        for entry in self.trusted_proxies:
+            if host == entry:
+                return True
+            try:
+                if ipaddress.ip_address(host) in ipaddress.ip_network(entry, strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
 
     @property
     def auto_ban_hours(self) -> float:
