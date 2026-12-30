@@ -46,8 +46,8 @@ class PlayerViewModelTest {
         val streamResponse = StreamResponse("http://stream.m3u8", mapOf("Header" to "Val"))
         val episodesMap = mapOf(
             "1" to listOf(
-                Episode(10, 1, "Ep 1", "url1"),
-                Episode(11, 2, "Ep 2", "url2")
+                Episode(10, 1, "Ep 1"),
+                Episode(11, 2, "Ep 2")
             )
         )
         coEvery { repository.getEpisodes(1) } returns Result.success(episodesMap)
@@ -98,7 +98,7 @@ class PlayerViewModelTest {
     fun `other hoster resolves next ranked hoster on device`() = runTest {
         val episodeUrl = "http://186.2.175.5/serie/show/staffel-1/episode-1"
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", episode_url = episodeUrl)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", episode_url = episodeUrl)))
         )
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("https://voe.sx/e/first", emptyMap()))
         coEvery { hosterLinkResolver.resolve(episodeUrl, 1) } returns Result.success(StreamResponse("https://vidmoly.to/e/second", emptyMap()))
@@ -114,7 +114,7 @@ class PlayerViewModelTest {
     @Test
     fun `playback resumes at saved position`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", progress_seconds = 600f, duration_seconds = 1400f)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", progress_seconds = 600f, duration_seconds = 1400f)))
         )
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
@@ -128,7 +128,7 @@ class PlayerViewModelTest {
     @Test
     fun `completed episode starts from the beginning`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", is_completed = true, progress_seconds = 1350f, duration_seconds = 1400f)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", is_completed = true, progress_seconds = 1350f, duration_seconds = 1400f)))
         )
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
@@ -142,7 +142,7 @@ class PlayerViewModelTest {
     @Test
     fun `countdown near the end starts the next episode`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", ""), Episode(11, 2, "Ep 2", "")))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1"), Episode(11, 2, "Ep 2")))
         )
         coEvery { repository.resolveStream(any()) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
@@ -162,7 +162,7 @@ class PlayerViewModelTest {
     @Test
     fun `cancelling the countdown stays on the current episode`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", ""), Episode(11, 2, "Ep 2", "")))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1"), Episode(11, 2, "Ep 2")))
         )
         coEvery { repository.resolveStream(any()) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
@@ -181,8 +181,8 @@ class PlayerViewModelTest {
     fun `skipping episodes switches to neighbours with season info`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
             mapOf(
-                "1" to listOf(Episode(10, 1, "Ep 1", "")),
-                "2" to listOf(Episode(20, 1, "S2 Ep 1", ""))
+                "1" to listOf(Episode(10, 1, "Ep 1")),
+                "2" to listOf(Episode(20, 1, "S2 Ep 1"))
             )
         )
         coEvery { repository.resolveStream(any()) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
@@ -202,7 +202,7 @@ class PlayerViewModelTest {
     fun `aniworld stream is resolved on device without asking the backend`() = runTest {
         val episodeUrl = "https://aniworld.to/anime/stream/show/staffel-1/episode-1"
         coEvery { repository.getEpisodes(1, "aniworld") } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", episode_url = episodeUrl)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", episode_url = episodeUrl)))
         )
         coEvery { hosterLinkResolver.resolve(episodeUrl) } returns Result.success(StreamResponse("https://voe.sx/e/abc", emptyMap()))
 
@@ -216,7 +216,7 @@ class PlayerViewModelTest {
     fun `backend failure falls back to on-device resolution`() = runTest {
         val episodeUrl = "http://186.2.175.5/serie/show/staffel-1/episode-1"
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", episode_url = episodeUrl)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", episode_url = episodeUrl)))
         )
         coEvery { repository.resolveStream(10) } returns Result.failure(Exception("Failed to fetch episode page"))
         coEvery { hosterLinkResolver.resolve(episodeUrl) } returns Result.success(StreamResponse("https://voe.sx/e/xyz", emptyMap()))
@@ -228,7 +228,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `saveProgress stores the current position after seeking back`() = runTest {
-        coEvery { repository.getEpisodes(1) } returns Result.success(mapOf("1" to listOf(Episode(10, 1, "Ep 1", ""))))
+        coEvery { repository.getEpisodes(1) } returns Result.success(mapOf("1" to listOf(Episode(10, 1, "Ep 1"))))
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
         viewModel.initPlayer(contentId = 1, episodeId = 10)
@@ -243,7 +243,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `saveProgress ignores very short views`() = runTest {
-        coEvery { repository.getEpisodes(1) } returns Result.success(mapOf("1" to listOf(Episode(10, 1, "Ep 1", ""))))
+        coEvery { repository.getEpisodes(1) } returns Result.success(mapOf("1" to listOf(Episode(10, 1, "Ep 1"))))
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 
         viewModel.initPlayer(contentId = 1, episodeId = 10)
@@ -256,7 +256,7 @@ class PlayerViewModelTest {
     @Test
     fun `saveProgress waits until the resume seek has landed`() = runTest {
         coEvery { repository.getEpisodes(1) } returns Result.success(
-            mapOf("1" to listOf(Episode(10, 1, "Ep 1", "", progress_seconds = 600f, duration_seconds = 1400f)))
+            mapOf("1" to listOf(Episode(10, 1, "Ep 1", progress_seconds = 600f, duration_seconds = 1400f)))
         )
         coEvery { repository.resolveStream(10) } returns Result.success(StreamResponse("http://stream.m3u8", emptyMap()))
 

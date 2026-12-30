@@ -201,6 +201,7 @@ class MainViewModel(
     }
 
     fun checkAuthStatus() {
+        if (_uiState.value.isInitializing) return
         if (!authManager.isLoggedIn()) {
             viewModelScope.launch {
                 _events.emit(MainEvent.NavigateToLogin())

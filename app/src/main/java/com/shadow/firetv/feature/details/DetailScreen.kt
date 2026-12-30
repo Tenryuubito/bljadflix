@@ -2,7 +2,10 @@ package com.shadow.firetv.feature.details
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -34,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -77,7 +83,10 @@ data class DetailActions(
 
 private const val HEADER_ITEM_COUNT = 1
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
     val listState = rememberLazyListState()
@@ -148,30 +157,38 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
                     CoverImage(state.coverUrl, state.source, state.contentId, state.title, Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.width(40.dp))
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 40.dp, start = 8.dp, end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item {
-                        DetailHeader(
-                            state = state,
-                            allEpisodes = allEpisodes,
-                            continueFocus = continueFocus,
-                            watchlistFocus = watchlistFocus,
-                            selectedTabFocus = selectedTabFocus,
-                            onTabsDown = focusEpisodes,
-                            actions = actions
-                        )
-                    }
-                    itemsIndexed(state.currentEpisodes, key = { _, ep -> ep.id }) { index, episode ->
-                        EpisodeRow(
-                            episode = episode,
-                            isContinue = episode.id == continueEpisode?.id,
-                            onClick = { actions.onPlayEpisode(episode) },
-                            modifier = if (index == targetIndex) Modifier.focusRequester(targetEpisodeFocus) else Modifier
-                        )
+                CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp, start = 8.dp, end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            DetailHeader(
+                                state = state,
+                                allEpisodes = allEpisodes,
+                                continueFocus = continueFocus,
+                                watchlistFocus = watchlistFocus,
+                                selectedTabFocus = selectedTabFocus,
+                                onTabsDown = focusEpisodes,
+                                onActionsFocused = {
+                                    scope.launch {
+                                        withFrameNanos { }
+                                        listState.animateScrollToItem(0)
+                                    }
+                                },
+                                actions = actions
+                            )
+                        }
+                        itemsIndexed(state.currentEpisodes, key = { _, ep -> ep.id }) { index, episode ->
+                            EpisodeRow(
+                                episode = episode,
+                                isContinue = episode.id == continueEpisode?.id,
+                                onClick = { actions.onPlayEpisode(episode) },
+                                modifier = if (index == targetIndex) Modifier.focusRequester(targetEpisodeFocus) else Modifier
+                            )
+                        }
                     }
                 }
             }
@@ -191,8 +208,10 @@ private fun DetailHeader(
     watchlistFocus: FocusRequester,
     selectedTabFocus: FocusRequester,
     onTabsDown: () -> Boolean,
+    onActionsFocused: () -> Unit,
     actions: DetailActions
 ) {
+    val scrollToTop = Modifier.onFocusChanged { if (it.isFocused) onActionsFocused() }
     Column {
         Text(
             state.title,
@@ -249,6 +268,7 @@ private fun DetailHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(continueFocus)
+                    .then(scrollToTop)
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -262,13 +282,16 @@ private fun DetailHeader(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(watchlistFocus)
+                    .then(scrollToTop)
             )
             TvActionButton(
                 text = stringResource(if (state.isReindexing) R.string.btn_reindex_running else R.string.btn_reindex),
                 onClick = actions.onReindex,
                 enabled = !state.isReindexing,
                 icon = painterResource(R.drawable.ic_sync),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(scrollToTop),
                 trailing = if (state.isReindexing) {
                     { LoadingIndicator(size = 18.dp, color = BljadflixColors.TextPrimary) }
                 } else {

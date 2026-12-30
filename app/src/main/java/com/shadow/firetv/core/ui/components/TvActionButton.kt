@@ -68,7 +68,7 @@ fun TvActionButton(
                 }
                 Spacer(Modifier.width(12.dp))
             }
-            Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (trailing != null) {
                 Spacer(Modifier.width(12.dp))
                 trailing()

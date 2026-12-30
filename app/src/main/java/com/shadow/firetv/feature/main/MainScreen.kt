@@ -321,6 +321,7 @@ private fun Sidebar(
 }
 
 private const val BASE_SECTION_COUNT = 3
+private val GENERIC_EPISODE_TITLE = Regex("(?i)(folge|episode)\\s*\\d+")
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun Modifier.focusRestorerCompat(): Modifier = this.focusRestorer()
@@ -454,7 +455,9 @@ private fun PosterCard(movie: Movie, onClick: () -> Unit, modifier: Modifier = M
                 color = BljadflixColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
             )
         }
     )
@@ -569,7 +572,7 @@ private fun ContinueWatchingCard(
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                val episodeTitle = item.episode_title?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                val episodeTitle = item.episode_title?.takeIf { it.isNotBlank() && !GENERIC_EPISODE_TITLE.matches(it.trim()) }?.let { " · $it" }.orEmpty()
                 Text(
                     stringResource(R.string.main_continue_episode, item.season_number, item.episode_number, episodeTitle),
                     style = MaterialTheme.typography.bodyMedium,

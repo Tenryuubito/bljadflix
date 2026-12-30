@@ -32,7 +32,7 @@ class SeriesDetailActivity : AppCompatActivity() {
             return
         }
 
-        if (savedInstanceState == null) {
+        if (viewModel.uiState.value.contentId == -1) {
             viewModel.initData(
                 contentId = contentId,
                 title = intent.getStringExtra("TITLE") ?: "",

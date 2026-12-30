@@ -82,12 +82,12 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 SettingsCard(stringResource(R.string.settings_section_streaming), Modifier.weight(1.15f)) {
                     SectionLabel(stringResource(R.string.settings_source_label))
-                    StreamingSource.values().forEachIndexed { index, source ->
+                    StreamingSource.values().forEach { source ->
                         OptionRow(
                             label = source.displayName,
                             selected = source == state.selectedSource,
                             onClick = { actions.onSourceSelected(source) },
-                            modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier
+                            modifier = if (source == state.selectedSource) Modifier.focusRequester(firstFocus) else Modifier
                         )
                     }
                     Spacer(Modifier.height(10.dp))

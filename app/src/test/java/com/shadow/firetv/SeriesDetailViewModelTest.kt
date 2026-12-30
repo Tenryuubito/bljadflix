@@ -41,8 +41,8 @@ class SeriesDetailViewModelTest {
     fun `initData loads watchlist status and episodes`() = runTest {
         val episodesMap = mapOf(
             "1" to listOf(
-                Episode(101, 1, "Pilot", "http://ep1", is_completed = true, last_watched_at = 1000.0),
-                Episode(102, 2, "Ep 2", "http://ep2", is_completed = false, last_watched_at = 0.0)
+                Episode(101, 1, "Pilot", is_completed = true, last_watched_at = 1000.0),
+                Episode(102, 2, "Ep 2", is_completed = false, last_watched_at = 0.0)
             )
         )
         coEvery { repository.getWatchlistStatus(1) } returns Result.success(WatchlistStatus(is_watchlisted = true))
@@ -65,12 +65,12 @@ class SeriesDetailViewModelTest {
     @Test
     fun `refreshEpisodes keeps selected season and updates progress`() = runTest {
         val initialMap = mapOf(
-            "1" to listOf(Episode(101, 1, "Pilot", "http://ep1")),
-            "2" to listOf(Episode(201, 1, "S2 Pilot", "http://ep3"))
+            "1" to listOf(Episode(101, 1, "Pilot")),
+            "2" to listOf(Episode(201, 1, "S2 Pilot"))
         )
         val refreshedMap = mapOf(
-            "1" to listOf(Episode(101, 1, "Pilot", "http://ep1")),
-            "2" to listOf(Episode(201, 1, "S2 Pilot", "http://ep3", progress_seconds = 300f, duration_seconds = 1200f, last_watched_at = 500.0))
+            "1" to listOf(Episode(101, 1, "Pilot")),
+            "2" to listOf(Episode(201, 1, "S2 Pilot", progress_seconds = 300f, duration_seconds = 1200f, last_watched_at = 500.0))
         )
         coEvery { repository.getWatchlistStatus(1) } returns Result.success(WatchlistStatus(is_watchlisted = false))
         coEvery { repository.getEpisodes(1) } returnsMany listOf(Result.success(initialMap), Result.success(refreshedMap))
@@ -87,7 +87,7 @@ class SeriesDetailViewModelTest {
 
     @Test
     fun `refreshEpisodes waits for pending progress before reloading`() = runTest {
-        val episodesMap = mapOf("1" to listOf(Episode(101, 1, "Pilot", "http://ep1")))
+        val episodesMap = mapOf("1" to listOf(Episode(101, 1, "Pilot")))
         coEvery { repository.getWatchlistStatus(1) } returns Result.success(WatchlistStatus(is_watchlisted = false))
         coEvery { repository.getEpisodes(1) } returns Result.success(episodesMap)
         val progressSync = ProgressSync(this)
@@ -137,10 +137,10 @@ class SeriesDetailViewModelTest {
     fun `initData handles formatted season keys correctly`() = runTest {
         val episodesMap = mapOf(
             "Staffel 1" to listOf(
-                Episode(201, 1, "Ep 1", "http://ep1")
+                Episode(201, 1, "Ep 1")
             ),
             "Staffel 2" to listOf(
-                Episode(202, 1, "Ep 2", "http://ep2")
+                Episode(202, 1, "Ep 2")
             )
         )
         coEvery { repository.getWatchlistStatus(2) } returns Result.success(WatchlistStatus(is_watchlisted = false))
@@ -160,7 +160,7 @@ class SeriesDetailViewModelTest {
     @Test
     fun `initData reindexes series when episodes map is empty`() = runTest {
         val reindexedMap = mapOf(
-            "1" to listOf(Episode(301, 1, "Reindexed Ep", "http://ep301"))
+            "1" to listOf(Episode(301, 1, "Reindexed Ep"))
         )
         coEvery { repository.getWatchlistStatus(3) } returns Result.success(WatchlistStatus(is_watchlisted = false))
         coEvery { repository.getEpisodes(3) } returnsMany listOf(Result.success(emptyMap()), Result.success(reindexedMap))
@@ -180,7 +180,7 @@ class SeriesDetailViewModelTest {
     @Test
     fun `toggleWatchlist confirms success with a toast`() = runTest {
         coEvery { repository.getWatchlistStatus(6) } returns Result.success(WatchlistStatus(is_watchlisted = false))
-        coEvery { repository.getEpisodes(6) } returns Result.success(mapOf("1" to listOf(Episode(1, 1, "Ep", "u"))))
+        coEvery { repository.getEpisodes(6) } returns Result.success(mapOf("1" to listOf(Episode(1, 1, "Ep"))))
         coEvery { repository.updateWatchlist(WatchlistRequest(6, true)) } returns Result.success(Unit)
 
         viewModel.initData(6, "Title", "Desc", null, null)
@@ -193,7 +193,7 @@ class SeriesDetailViewModelTest {
     @Test
     fun `toggleWatchlist reports failure with a toast`() = runTest {
         coEvery { repository.getWatchlistStatus(6) } returns Result.success(WatchlistStatus(is_watchlisted = false))
-        coEvery { repository.getEpisodes(6) } returns Result.success(mapOf("1" to listOf(Episode(1, 1, "Ep", "u"))))
+        coEvery { repository.getEpisodes(6) } returns Result.success(mapOf("1" to listOf(Episode(1, 1, "Ep"))))
         coEvery { repository.updateWatchlist(WatchlistRequest(6, true)) } returns Result.failure(RuntimeException("offline"))
 
         viewModel.initData(6, "Title", "Desc", null, null)
@@ -206,8 +206,8 @@ class SeriesDetailViewModelTest {
     @Test
     fun `initData preselects the season of the continue episode`() = runTest {
         val episodesMap = mapOf(
-            "1" to listOf(Episode(101, 1, "S1", "u", is_completed = true, last_watched_at = 100.0)),
-            "2" to listOf(Episode(201, 1, "S2", "u", progress_seconds = 300f, duration_seconds = 1200f, last_watched_at = 200.0))
+            "1" to listOf(Episode(101, 1, "S1", is_completed = true, last_watched_at = 100.0)),
+            "2" to listOf(Episode(201, 1, "S2", progress_seconds = 300f, duration_seconds = 1200f, last_watched_at = 200.0))
         )
         coEvery { repository.getWatchlistStatus(7) } returns Result.success(WatchlistStatus(is_watchlisted = false))
         coEvery { repository.getEpisodes(7) } returns Result.success(episodesMap)
@@ -221,8 +221,8 @@ class SeriesDetailViewModelTest {
 
     @Test
     fun `reindexSeries polls until new episodes appear`() = runTest {
-        val before = mapOf("1" to listOf(Episode(1, 1, "Ep 1", "u")))
-        val after = mapOf("1" to listOf(Episode(1, 1, "Ep 1", "u"), Episode(2, 2, "Ep 2", "u"), Episode(3, 3, "Ep 3", "u")))
+        val before = mapOf("1" to listOf(Episode(1, 1, "Ep 1")))
+        val after = mapOf("1" to listOf(Episode(1, 1, "Ep 1"), Episode(2, 2, "Ep 2"), Episode(3, 3, "Ep 3")))
         coEvery { repository.getWatchlistStatus(8) } returns Result.success(WatchlistStatus(is_watchlisted = false))
         coEvery { repository.getEpisodes(8) } returnsMany listOf(
             Result.success(before),

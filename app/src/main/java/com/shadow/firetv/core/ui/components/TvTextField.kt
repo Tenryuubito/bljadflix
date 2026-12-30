@@ -21,12 +21,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +62,8 @@ fun TvTextField(
     var editing by rememberSaveable { mutableStateOf(false) }
     var fieldFocused by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
+    val surfaceFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(12.dp)
     val primary = MaterialTheme.colorScheme.primary
@@ -68,7 +77,9 @@ fun TvTextField(
 
     Surface(
         onClick = { editing = true },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRequester(surfaceFocus),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         colors = ClickableSurfaceDefaults.colors(
@@ -117,6 +128,20 @@ fun TvTextField(
                         .fillMaxWidth()
                         .focusRequester(fieldFocus)
                         .focusProperties { canFocus = editing }
+                        .onPreviewKeyEvent {
+                            val direction = when (it.key) {
+                                Key.DirectionUp -> FocusDirection.Up
+                                Key.DirectionDown -> FocusDirection.Down
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            if (it.type == KeyEventType.KeyDown) {
+                                keyboard?.hide()
+                                editing = false
+                                surfaceFocus.requestFocus()
+                                focusManager.moveFocus(direction)
+                            }
+                            true
+                        }
                         .onFocusChanged {
                             fieldFocused = it.isFocused
                             if (!it.isFocused) editing = false

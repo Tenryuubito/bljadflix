@@ -32,7 +32,6 @@ data class Episode(
     val id: Int,
     val episode_number: Int,
     val title: String,
-    val url: String,
     val is_completed: Boolean = false,
     val progress_seconds: Float = 0f,
     val duration_seconds: Float = 0f,
