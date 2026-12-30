@@ -26,7 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Movie
-import com.shadow.firetv.core.theme.ThemeManager
+import com.shadow.firetv.core.settings.AppSettings
 import com.shadow.firetv.core.ui.components.DialogAction
 import com.shadow.firetv.core.ui.components.TvDialog
 import com.shadow.firetv.core.ui.theme.BljadflixTheme
@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (ThemeManager.getInstance(this).isIntroEnabled()) {
+        if (AppSettings.getInstance(this).isIntroEnabled()) {
             playIntro()
         } else {
             isIntroAudioDone = true

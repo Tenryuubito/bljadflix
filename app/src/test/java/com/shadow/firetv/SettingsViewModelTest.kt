@@ -7,8 +7,7 @@ import com.shadow.firetv.core.model.TriggerIndexResponse
 import com.shadow.firetv.core.model.UserSession
 import com.shadow.firetv.core.source.SourceManager
 import com.shadow.firetv.core.source.StreamingSource
-import com.shadow.firetv.core.theme.AppTheme
-import com.shadow.firetv.core.theme.ThemeManager
+import com.shadow.firetv.core.settings.AppSettings
 import com.shadow.firetv.feature.settings.SettingsEvent
 import com.shadow.firetv.feature.settings.SettingsViewModel
 import io.mockk.coEvery
@@ -30,7 +29,7 @@ class SettingsViewModelTest {
 
     private lateinit var authManager: AuthManager
     private lateinit var sourceManager: SourceManager
-    private lateinit var themeManager: ThemeManager
+    private lateinit var appSettings: AppSettings
     private val repository: MovieRepository = mockk(relaxed = true)
     private lateinit var viewModel: SettingsViewModel
 
@@ -38,7 +37,7 @@ class SettingsViewModelTest {
     fun setup() {
         authManager = AuthManager.createForTesting()
         sourceManager = SourceManager.createForTesting()
-        themeManager = ThemeManager.createForTesting()
+        appSettings = AppSettings.createForTesting()
 
         authManager.saveSession(
             UserSession(
@@ -49,7 +48,7 @@ class SettingsViewModelTest {
             )
         )
 
-        viewModel = SettingsViewModel(authManager, sourceManager, themeManager, repository)
+        viewModel = SettingsViewModel(authManager, sourceManager, appSettings, repository)
     }
 
     @Test
@@ -60,7 +59,6 @@ class SettingsViewModelTest {
             assertEquals(123, state.userId)
             assertEquals("device_1", state.deviceId)
             assertEquals(StreamingSource.ANIWORLD, state.selectedSource)
-            assertEquals(AppTheme.SOVIET_RED, state.selectedTheme)
         }
     }
 
@@ -72,17 +70,6 @@ class SettingsViewModelTest {
             val state = awaitItem()
             assertEquals(StreamingSource.STO, state.selectedSource)
             assertEquals(StreamingSource.STO, sourceManager.getSelectedSource())
-        }
-    }
-
-    @Test
-    fun `selecting theme updates state and themeManager`() = runTest {
-        viewModel.onThemeSelected(AppTheme.EMERALD_GREEN)
-
-        viewModel.uiState.test {
-            val state = awaitItem()
-            assertEquals(AppTheme.EMERALD_GREEN, state.selectedTheme)
-            assertEquals(AppTheme.EMERALD_GREEN, themeManager.getSelectedTheme())
         }
     }
 

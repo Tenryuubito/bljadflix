@@ -11,7 +11,8 @@
     <string name="main_title_search">Suche: „%1$s“</string>
     <string name="main_settings">Einstellungen</string>
     <string name="main_search_hint">Suchen…</string>
-    <string name="main_genres_header">GENRES</string>
+    <string name="main_source_chip">Quelle: %1$s</string>
+    <string name="genre_all">Alle</string>
     <string name="main_end_of_list">Keine weiteren Serien verfügbar.</string>
     <string name="main_continue_episode">Staffel %1$d · Folge %2$d%3$s</string>
 
@@ -22,7 +23,6 @@
     <string name="btn_watch_continue">Weiter schauen: S%1$sE%2$s</string>
     <string name="btn_watch_restart">Von vorne schauen: S%1$sE%2$s</string>
     <string name="season_label">Staffel %1$s</string>
-    <string name="detail_seasons_header">Staffeln</string>
     <string name="season_progress">%1$d von %2$d Folgen gesehen</string>
     <plurals name="detail_season_count">
         <item quantity="one">%d Staffel</item>
@@ -34,28 +34,23 @@
     </plurals>
 
     <string name="title_settings">Einstellungen</string>
-    <string name="btn_trigger_indexer">Katalog / Indexer manuell starten</string>
-    <string name="btn_sync_data">Inhalte jetzt synchronisieren</string>
-    <string name="btn_clear_cache">Cache &amp; App-Daten leeren</string>
+    <string name="btn_trigger_indexer">Katalog neu einlesen</string>
+    <string name="btn_sync_data">Inhalte synchronisieren</string>
+    <string name="btn_clear_cache">Cache leeren</string>
     <string name="btn_logout">Abmelden</string>
-    <string name="settings_logo_desc">Einstellungen Logo</string>
-    <string name="settings_section_streaming">STREAMING &amp; DESIGN</string>
     <string name="settings_source_label">Streaming-Quelle</string>
-    <string name="settings_theme_label">Erscheinungsbild</string>
-    <string name="settings_section_profile">BENUTZERPROFIL</string>
+    <string name="settings_section_playback">Inhalte &amp; Wiedergabe</string>
+    <string name="settings_section_account">Konto &amp; App</string>
     <string name="settings_username">Benutzername</string>
     <string name="settings_user_id">Benutzer-ID</string>
     <string name="settings_device_id">Geräte-ID</string>
-    <string name="settings_section_app">APP-INFORMATION &amp; KONTO</string>
-    <string name="settings_application">Anwendung</string>
-    <string name="settings_app_label">Bljadflix Fire TV</string>
     <string name="settings_version">Version</string>
 
     <string name="btn_reindex">Folgen aktualisieren</string>
     <string name="btn_reindex_running">Suche nach neuen Folgen…</string>
     <string name="episode_remaining">Noch %1$d Min.</string>
-    <string name="episode_continue_badge">WEITER</string>
-    <string name="episode_number_label">EP %1$d</string>
+    <string name="episode_duration">%1$d Min.</string>
+    <string name="episode_watched">Gesehen</string>
 
     <string name="btn_retry">Erneut versuchen</string>
     <string name="dialog_cancel">Abbrechen</string>
@@ -64,8 +59,7 @@
     <string name="continue_option_series">Zur Serie</string>
     <string name="continue_option_remove">Aus „Weiterschauen“ entfernen</string>
     <string name="splash_skip_hint">Beliebige Taste drücken, um das Intro zu überspringen</string>
-    <string name="settings_intro_on">Intro-Sound beim Start: An</string>
-    <string name="settings_intro_off">Intro-Sound beim Start: Aus</string>
+    <string name="settings_intro">Intro beim Start</string>
 
     <string name="seek_offset_forward">+%1$d s</string>
     <string name="seek_offset_back">−%1$d s</string>
@@ -78,7 +72,9 @@
     <string name="player_previous_episode">Vorherige Folge</string>
     <string name="player_next_in">Nächste Folge in %1$d s</string>
     <string name="player_next_hint">▼ Jetzt abspielen</string>
-    <string name="player_next_hint_countdown">OK: Jetzt abspielen · Zurück: Abbrechen</string>
+    <string name="player_next_play_now">OK · Jetzt abspielen</string>
+    <string name="player_next_cancel">Zurück · Abbrechen</string>
+    <string name="player_remaining">−%1$s</string>
     <string name="player_error_title">Wiedergabe fehlgeschlagen</string>
     <string name="player_options_title">Wiedergabe-Optionen</string>
     <string name="player_retry">Erneut versuchen</string>

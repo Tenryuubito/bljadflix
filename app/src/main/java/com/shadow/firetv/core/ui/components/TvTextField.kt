@@ -93,7 +93,7 @@ fun TvTextField(
                 BorderStroke(if (fieldFocused) 3.dp else 1.5.dp, if (fieldFocused) primary else BljadflixColors.Border),
                 shape = shape
             ),
-            focusedBorder = Border(BorderStroke(3.dp, primary), shape = shape)
+            focusedBorder = Border(BorderStroke(3.dp, BljadflixColors.TextPrimary), shape = shape)
         )
     ) {
         Row(

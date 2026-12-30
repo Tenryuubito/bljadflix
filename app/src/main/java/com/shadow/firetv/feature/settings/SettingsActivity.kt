@@ -28,7 +28,6 @@ class SettingsActivity : AppCompatActivity() {
 
         val actions = SettingsActions(
             onSourceSelected = viewModel::onSourceSelected,
-            onThemeSelected = viewModel::onThemeSelected,
             onToggleIntro = viewModel::toggleIntro,
             onTriggerIndexer = viewModel::triggerIndexer,
             onSync = viewModel::syncUserContent,
@@ -38,7 +37,7 @@ class SettingsActivity : AppCompatActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            BljadflixTheme(theme = state.selectedTheme) {
+            BljadflixTheme {
                 SettingsScreen(state = state, actions = actions)
             }
         }

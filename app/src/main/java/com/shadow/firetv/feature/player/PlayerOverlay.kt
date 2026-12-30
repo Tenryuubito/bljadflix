@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,8 +101,8 @@ fun PlayerOverlay(
                 style = MaterialTheme.typography.headlineSmall,
                 color = BljadflixColors.TextPrimary,
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 28.dp, vertical = 16.dp)
+                    .background(BljadflixColors.Background.copy(alpha = 0.8f), RoundedCornerShape(percent = 50))
+                    .padding(horizontal = 32.dp, vertical = 14.dp)
             )
         }
 
@@ -154,18 +157,50 @@ private fun PlayerControls(state: PlayerUiState) {
                 val current = if (duration > 0) state.currentTime else 0f
                 Text(formatPlaybackTime(current.toInt()), style = MaterialTheme.typography.titleSmall, color = BljadflixColors.TextPrimary)
                 Spacer(Modifier.width(16.dp))
-                LinearProgress(
-                    progress = if (duration > 0) current / duration else 0f,
-                    modifier = Modifier.weight(1f),
-                    height = 6.dp
+                SeekBar(
+                    progress = if (duration > 0) (current / duration).coerceIn(0f, 1f) else 0f,
+                    modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(16.dp))
-                Text(formatPlaybackTime(duration.toInt()), style = MaterialTheme.typography.titleSmall, color = BljadflixColors.TextSecondary)
+                Text(
+                    stringResource(R.string.player_remaining, formatPlaybackTime((duration - current).coerceAtLeast(0f).toInt())),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BljadflixColors.TextSecondary
+                )
             }
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.player_controls_hint), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextMuted)
         }
     }
+}
+
+@Composable
+private fun SeekBar(progress: Float, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
+        LinearProgress(progress = progress, modifier = Modifier.fillMaxWidth(), height = 6.dp, trackColor = Color.White.copy(alpha = 0.25f))
+        Box(
+            Modifier
+                .offset(x = (maxWidth - 16.dp) * progress)
+                .size(16.dp)
+                .background(Color.White, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun KeyChip(text: String, filled: Boolean) {
+    val shape = RoundedCornerShape(percent = 50)
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (filled) BljadflixColors.Background else BljadflixColors.TextPrimary,
+        modifier = Modifier
+            .then(
+                if (filled) Modifier.background(BljadflixColors.TextPrimary, shape)
+                else Modifier.border(BorderStroke(1.dp, BljadflixColors.Border), shape)
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
 }
 
 @Composable
@@ -175,28 +210,31 @@ private fun BoxScope.NextEpisodeCard(state: PlayerUiState, next: Episode) {
         Modifier
             .align(Alignment.BottomEnd)
             .padding(end = 48.dp, bottom = 120.dp)
-            .width(380.dp)
-            .background(BljadflixColors.Surface.copy(alpha = 0.95f), RoundedCornerShape(16.dp))
-            .border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), RoundedCornerShape(16.dp))
-            .padding(20.dp)
+            .width(400.dp)
+            .background(BljadflixColors.Surface.copy(alpha = 0.96f), RoundedCornerShape(18.dp))
+            .border(BorderStroke(1.dp, BljadflixColors.Border), RoundedCornerShape(18.dp))
+            .padding(22.dp)
     ) {
         Text(
             if (countdown != null) stringResource(R.string.player_next_in, countdown) else stringResource(R.string.player_next_episode),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = BljadflixColors.TextSecondary
         )
         Spacer(Modifier.height(6.dp))
         Text(episodeLabel(next), style = MaterialTheme.typography.titleMedium, color = BljadflixColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (countdown != null) {
             Spacer(Modifier.height(12.dp))
-            LinearProgress(progress = countdown / PlayerViewModel.COUNTDOWN_SECONDS, height = 5.dp)
+            LinearProgress(progress = countdown / PlayerViewModel.COUNTDOWN_SECONDS, height = 5.dp, trackColor = BljadflixColors.Border)
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            stringResource(if (countdown != null) R.string.player_next_hint_countdown else R.string.player_next_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = BljadflixColors.TextMuted
-        )
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (countdown != null) {
+                KeyChip(stringResource(R.string.player_next_play_now), filled = true)
+                KeyChip(stringResource(R.string.player_next_cancel), filled = false)
+            } else {
+                KeyChip(stringResource(R.string.player_next_hint), filled = true)
+            }
+        }
     }
 }
 

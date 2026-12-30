@@ -9,8 +9,7 @@ import com.shadow.firetv.core.data.MovieRepositoryImpl
 import com.shadow.firetv.core.network.RetrofitClient
 import com.shadow.firetv.core.source.SourceManager
 import com.shadow.firetv.core.source.StreamingSource
-import com.shadow.firetv.core.theme.AppTheme
-import com.shadow.firetv.core.theme.ThemeManager
+import com.shadow.firetv.core.settings.AppSettings
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,7 +21,6 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val selectedSource: StreamingSource = StreamingSource.ANIWORLD,
-    val selectedTheme: AppTheme = AppTheme.SOVIET_RED,
     val isIntroEnabled: Boolean = true,
     val username: String = "",
     val userId: Int = -1,
@@ -42,7 +40,7 @@ sealed interface SettingsEvent {
 class SettingsViewModel(
     private val authManager: AuthManager = AuthManager.getInstance(),
     private val sourceManager: SourceManager = SourceManager.getInstance(),
-    private val themeManager: ThemeManager = ThemeManager.getInstance(),
+    private val appSettings: AppSettings = AppSettings.getInstance(),
     private val repository: MovieRepository = MovieRepositoryImpl(RetrofitClient.instance)
 ) : ViewModel() {
 
@@ -59,7 +57,6 @@ class SettingsViewModel(
     fun loadSettings() {
         val session = authManager.getSession()
         val currentSource = sourceManager.getSelectedSource()
-        val currentTheme = themeManager.getSelectedTheme()
         val version = try {
             "v${com.shadow.firetv.BuildConfig.VERSION_NAME}"
         } catch (_: Exception) {
@@ -69,8 +66,7 @@ class SettingsViewModel(
         _uiState.update {
             it.copy(
                 selectedSource = currentSource,
-                selectedTheme = currentTheme,
-                isIntroEnabled = themeManager.isIntroEnabled(),
+                isIntroEnabled = appSettings.isIntroEnabled(),
                 username = session?.username ?: "Gast / Unbekannt",
                 userId = session?.userId ?: -1,
                 deviceId = session?.deviceId ?: authManager.getDeviceId(),
@@ -88,18 +84,9 @@ class SettingsViewModel(
         }
     }
 
-    fun onThemeSelected(theme: AppTheme) {
-        if (_uiState.value.selectedTheme == theme) return
-        themeManager.setSelectedTheme(theme)
-        _uiState.update { it.copy(selectedTheme = theme) }
-        viewModelScope.launch {
-            _events.emit(SettingsEvent.ShowToast("Theme gewechselt: ${theme.displayName}"))
-        }
-    }
-
     fun toggleIntro() {
         val enabled = !_uiState.value.isIntroEnabled
-        themeManager.setIntroEnabled(enabled)
+        appSettings.setIntroEnabled(enabled)
         _uiState.update { it.copy(isIntroEnabled = enabled) }
     }
 
@@ -154,12 +141,12 @@ class SettingsViewModel(
     class Factory(
         private val authManager: AuthManager = AuthManager.getInstance(),
         private val sourceManager: SourceManager = SourceManager.getInstance(),
-        private val themeManager: ThemeManager = ThemeManager.getInstance(),
+        private val appSettings: AppSettings = AppSettings.getInstance(),
         private val repository: MovieRepository = MovieRepositoryImpl(RetrofitClient.instance)
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(authManager, sourceManager, themeManager, repository) as T
+            return SettingsViewModel(authManager, sourceManager, appSettings, repository) as T
         }
     }
 }

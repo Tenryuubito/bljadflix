@@ -6,12 +6,13 @@ import android.content.SharedPreferences
 enum class StreamingSource(
     val id: String,
     val displayName: String,
+    val category: String,
     val url: String,
     val key: String
 ) {
-    ANIWORLD("aniworld", "AniWorld (aniworld.to)", "https://aniworld.to/", "1"),
-    STO("sto", "S.to (186.2.175.5)", "http://186.2.175.5/", "2"),
-    FILMO("filmo", "Filmo (filmo.to)", "https://filmo.to/", "3");
+    ANIWORLD("aniworld", "AniWorld", "Anime", "https://aniworld.to/", "1"),
+    STO("sto", "S.to", "Serien", "http://186.2.175.5/", "2"),
+    FILMO("filmo", "Filmo", "Filme", "https://filmo.to/", "3");
 
     companion object {
         fun fromId(id: String?): StreamingSource {

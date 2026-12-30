@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +47,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,13 +55,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
@@ -77,9 +80,11 @@ import com.shadow.firetv.core.ui.components.TvActionButton
 import com.shadow.firetv.core.ui.components.TvTextField
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
+import kotlin.math.ceil
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 const val GRID_COLUMNS = 5
+private const val CONTINUE_COLUMNS = 3
 private const val LOAD_MORE_THRESHOLD = GRID_COLUMNS * 3
 
 data class MainActions(
@@ -164,6 +169,16 @@ fun MainScreen(state: MainUiState, isSplashVisible: Boolean, actions: MainAction
             ) {
                 ContentHeader(state)
                 Spacer(Modifier.height(18.dp))
+                if (state.mode == MainMode.GENRE && state.sidebarItems.size > BASE_SECTION_COUNT) {
+                    GenreChips(state, onSelect = { index ->
+                        if (searchText.isNotEmpty()) {
+                            searchText = ""
+                            actions.onSearchChange("")
+                        }
+                        actions.onSidebarSelect(index)
+                    })
+                    Spacer(Modifier.height(18.dp))
+                }
                 Box(Modifier.fillMaxSize()) {
                     MainContent(state, gridState, firstResultFocus, exitContentLeft, actions)
                 }
@@ -184,15 +199,34 @@ private fun ContentHeader(state: MainUiState) {
             state.currentGenre
         }
     }
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = BljadflixColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.width(16.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            state.selectedSource.displayName,
-            style = MaterialTheme.typography.labelLarge,
-            color = BljadflixColors.TextMuted,
-            modifier = Modifier.padding(bottom = 4.dp)
+            title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = BljadflixColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        Spacer(Modifier.width(16.dp))
+        Row(
+            Modifier
+                .background(BljadflixColors.SurfaceElevated, RoundedCornerShape(50))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(R.string.main_source_chip, state.selectedSource.displayName),
+                style = MaterialTheme.typography.labelLarge,
+                color = BljadflixColors.TextPrimary
+            )
+        }
     }
     if (state.mode == MainMode.CONTINUE_WATCHING && state.continueWatchingItems.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
@@ -251,13 +285,13 @@ private fun Sidebar(
         Modifier
             .width(280.dp)
             .fillMaxHeight()
-            .background(Brush.horizontalGradient(listOf(Color(0xF00A0A10), Color(0xCC0A0A10))))
+            .background(BljadflixColors.Sidebar)
             .padding(start = 28.dp, end = 20.dp, top = 28.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
@@ -268,7 +302,7 @@ private fun Sidebar(
                     containerColor = Color.Transparent,
                     contentColor = BljadflixColors.TextSecondary,
                     focusedContainerColor = BljadflixColors.TextPrimary,
-                    focusedContentColor = BljadflixColors.Surface
+                    focusedContentColor = BljadflixColors.Background
                 )
             ) {
                 Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.main_settings), modifier = Modifier.size(22.dp))
@@ -295,68 +329,98 @@ private fun Sidebar(
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            itemsIndexed(state.sidebarItems, key = { _, item -> item }) { index, item ->
-                val selected = index == state.selectedSidebarIndex
+            itemsIndexed(state.sidebarItems.take(BASE_SECTION_COUNT), key = { _, item -> item }) { index, _ ->
+                val selected = index == state.selectedSidebarIndex ||
+                    (index == ALL_SERIES_INDEX && state.selectedSidebarIndex > ALL_SERIES_INDEX)
                 val currentSelected by rememberUpdatedState(state.selectedSidebarIndex)
                 SidebarItem(
-                    label = item,
+                    label = stringResource(NAV_LABELS[index]),
+                    icon = painterResource(NAV_ICONS[index]),
                     selected = selected,
                     onClick = { onSelect(index) },
                     modifier = Modifier
                         .then(if (selected || (state.selectedSidebarIndex == -1 && index == 0)) Modifier.focusRequester(selectedItemFocus) else Modifier)
-                        .onFocusChanged { if (it.isFocused && index != currentSelected) onSelect(index) }
+                        .onFocusChanged {
+                            val keepsGenre = index == ALL_SERIES_INDEX && currentSelected > ALL_SERIES_INDEX
+                            if (it.isFocused && index != currentSelected && !keepsGenre) onSelect(index)
+                        }
                 )
-                if (index == BASE_SECTION_COUNT - 1 && state.sidebarItems.size > BASE_SECTION_COUNT) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        stringResource(R.string.main_genres_header),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BljadflixColors.TextMuted,
-                        modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
-                    )
-                }
             }
         }
     }
 }
 
 private const val BASE_SECTION_COUNT = 3
+private const val ALL_SERIES_INDEX = 2
+private val NAV_LABELS = listOf(R.string.main_title_continue, R.string.main_title_watchlist, R.string.main_title_all)
+private val NAV_ICONS = listOf(R.drawable.ic_nav_continue, R.drawable.ic_nav_watchlist, R.drawable.ic_nav_all)
 private val GENERIC_EPISODE_TITLE = Regex("(?i)(folge|episode)\\s*\\d+")
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun Modifier.focusRestorerCompat(): Modifier = this.focusRestorer()
 
 @Composable
-private fun SidebarItem(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(10.dp)
-    val primary = MaterialTheme.colorScheme.primary
+private fun SidebarItem(label: String, icon: Painter, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
     Surface(
         selected = selected,
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = SelectableSurfaceDefaults.shape(shape),
-        scale = SelectableSurfaceDefaults.scale(focusedScale = 1.03f),
+        scale = SelectableSurfaceDefaults.scale(focusedScale = 1.04f),
         colors = SelectableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
             contentColor = BljadflixColors.TextSecondary,
-            selectedContainerColor = primary.copy(alpha = 0.18f),
+            selectedContainerColor = BljadflixColors.SurfaceElevated,
             selectedContentColor = BljadflixColors.TextPrimary,
             focusedContainerColor = BljadflixColors.TextPrimary,
-            focusedContentColor = BljadflixColors.Surface,
+            focusedContentColor = BljadflixColors.Background,
             focusedSelectedContainerColor = BljadflixColors.TextPrimary,
-            focusedSelectedContentColor = BljadflixColors.Surface
-        ),
-        border = SelectableSurfaceDefaults.border(
-            selectedBorder = Border(BorderStroke(1.5.dp, primary), shape = shape)
+            focusedSelectedContentColor = BljadflixColors.Background
         )
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
-        )
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun GenreChips(state: MainUiState, onSelect: (Int) -> Unit) {
+    val indices = listOf(ALL_SERIES_INDEX) + (BASE_SECTION_COUNT until state.sidebarItems.size)
+    LazyRow(
+        modifier = Modifier.focusRestorer(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        items(indices, key = { it }) { index ->
+            val label = if (index == ALL_SERIES_INDEX) stringResource(R.string.genre_all) else state.sidebarItems[index]
+            val selected = index == state.selectedSidebarIndex
+            Surface(
+                selected = selected,
+                onClick = { onSelect(index) },
+                shape = SelectableSurfaceDefaults.shape(RoundedCornerShape(50)),
+                scale = SelectableSurfaceDefaults.scale(focusedScale = 1.06f),
+                colors = SelectableSurfaceDefaults.colors(
+                    containerColor = BljadflixColors.SurfaceElevated,
+                    contentColor = BljadflixColors.TextSecondary,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    focusedContainerColor = BljadflixColors.TextPrimary,
+                    focusedContentColor = BljadflixColors.Background,
+                    focusedSelectedContainerColor = BljadflixColors.TextPrimary,
+                    focusedSelectedContentColor = BljadflixColors.Background
+                )
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp))
+            }
+        }
     }
 }
 
@@ -497,19 +561,23 @@ private fun SkeletonGrid() {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ContinueWatchingList(items: List<ContinueWatchingItem>, onExitLeft: () -> Boolean, actions: MainActions) {
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(CONTINUE_COLUMNS),
         modifier = Modifier
             .fillMaxSize()
             .focusRestorer(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp, end = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp)
     ) {
-        itemsIndexed(items, key = { _, item -> "${item.source}:${item.id}:${item.episode_id}" }) { _, item ->
+        itemsIndexed(items, key = { _, item -> "${item.source}:${item.id}:${item.episode_id}" }) { index, item ->
             ContinueWatchingCard(
                 item = item,
                 onClick = { actions.onContinueClick(item) },
                 onOptions = { actions.onContinueOptions(item) },
-                modifier = Modifier.onPreviewKeyEvent { it.isKeyDown(Key.DirectionLeft) && onExitLeft() }
+                modifier = Modifier.onPreviewKeyEvent {
+                    index % CONTINUE_COLUMNS == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
+                }
             )
         }
     }
@@ -522,69 +590,91 @@ private fun ContinueWatchingCard(
     onOptions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val progress = if (item.duration_seconds > 0) item.progress_seconds / item.duration_seconds else 0f
-    Surface(
-        onClick = onClick,
-        onLongClick = onOptions,
-        modifier = modifier
-            .fillMaxWidth()
-            .onPreviewKeyEvent {
-                if (it.isKeyDown(Key.Menu)) {
-                    onOptions()
-                    true
-                } else {
-                    false
-                }
-            },
-        shape = ClickableSurfaceDefaults.shape(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = BljadflixColors.Surface.copy(alpha = 0.85f),
-            contentColor = BljadflixColors.TextPrimary,
-            focusedContainerColor = BljadflixColors.SurfaceFocused,
-            focusedContentColor = BljadflixColors.TextPrimary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, BljadflixColors.Border), shape = shape),
-            focusedBorder = Border(BorderStroke(3.dp, BljadflixColors.TextPrimary), shape = shape)
-        )
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(84.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(10.dp))
+    val remainingMinutes = if (item.duration_seconds > item.progress_seconds) {
+        ceil((item.duration_seconds - item.progress_seconds) / 60f).toInt().coerceAtLeast(1)
+    } else {
+        null
+    }
+    StandardCardContainer(
+        modifier = modifier.onPreviewKeyEvent {
+            if (it.isKeyDown(Key.Menu)) {
+                onOptions()
+                true
+            } else {
+                false
+            }
+        },
+        imageCard = { interactionSource ->
+            Card(
+                onClick = onClick,
+                onLongClick = onOptions,
+                interactionSource = interactionSource,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
+                shape = CardDefaults.shape(shape),
+                scale = CardDefaults.scale(focusedScale = 1.06f),
+                border = CardDefaults.border(
+                    focusedBorder = Border(BorderStroke(3.dp, BljadflixColors.TextPrimary), shape = shape)
+                ),
+                colors = CardDefaults.colors(containerColor = BljadflixColors.SurfaceElevated)
             ) {
-                CoverImage(item.cover_url, item.source, item.id, item.title, Modifier.fillMaxSize())
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Box(Modifier.fillMaxSize()) {
+                    CoverImage(item.cover_url, item.source, item.id, item.title, Modifier.fillMaxSize())
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0B0D14))))
+                    )
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = BljadflixColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 14.dp, end = 14.dp, bottom = 18.dp)
+                    )
+                    LinearProgress(
+                        progress = progress,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        height = 5.dp,
+                        trackColor = Color.White.copy(alpha = 0.2f)
+                    )
                 }
             }
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f)) {
-                Text(item.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
+        },
+        title = {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 val episodeTitle = item.episode_title?.takeIf { it.isNotBlank() && !GENERIC_EPISODE_TITLE.matches(it.trim()) }?.let { " · $it" }.orEmpty()
                 Text(
                     stringResource(R.string.main_continue_episode, item.season_number, item.episode_number, episodeTitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BljadflixColors.TextSecondary,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BljadflixColors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.height(12.dp))
-                LinearProgress(progress = progress, modifier = Modifier.fillMaxWidth(0.6f), height = 5.dp)
+                if (remainingMinutes != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        stringResource(R.string.episode_remaining, remainingMinutes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BljadflixColors.TextSecondary,
+                        maxLines = 1
+                    )
+                }
             }
         }
-    }
+    )
 }
 
 private fun androidx.compose.ui.input.key.KeyEvent.isKeyDown(target: Key): Boolean =

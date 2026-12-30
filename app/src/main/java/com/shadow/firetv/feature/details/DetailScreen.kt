@@ -1,9 +1,7 @@
 package com.shadow.firetv.feature.details
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +38,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -56,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Tab
@@ -71,8 +70,8 @@ import com.shadow.firetv.core.ui.components.LoadingIndicator
 import com.shadow.firetv.core.ui.components.TvActionButton
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
-import kotlinx.coroutines.launch
 import kotlin.math.ceil
+import kotlinx.coroutines.launch
 
 data class DetailActions(
     val onPlayEpisode: (Episode) -> Unit,
@@ -125,23 +124,6 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
 
     Box(Modifier.fillMaxSize()) {
         ScreenBackground {
-            CoverImage(
-                coverUrl = state.coverUrl,
-                source = state.source,
-                contentId = state.contentId,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                alpha = 0.22f
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xF20A0A10), Color(0xCC0A0A10), Color(0x990A0A10))
-                        )
-                    )
-            )
             Row(
                 Modifier
                     .fillMaxSize()
@@ -149,14 +131,13 @@ fun DetailScreen(state: SeriesDetailUiState, actions: DetailActions) {
             ) {
                 Box(
                     Modifier
-                        .width(250.dp)
-                        .height(375.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(BorderStroke(1.dp, BljadflixColors.Border), RoundedCornerShape(16.dp))
+                        .width(240.dp)
+                        .height(360.dp)
+                        .clip(RoundedCornerShape(18.dp))
                 ) {
                     CoverImage(state.coverUrl, state.source, state.contentId, state.title, Modifier.fillMaxSize())
                 }
-                Spacer(Modifier.width(40.dp))
+                Spacer(Modifier.width(36.dp))
                 CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
                     LazyColumn(
                         state = listState,
@@ -232,7 +213,7 @@ private fun DetailHeader(
             Text(
                 meta.joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall,
-                color = BljadflixColors.TextMuted,
+                color = BljadflixColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -242,80 +223,91 @@ private fun DetailHeader(
             Text(
                 state.description,
                 style = MaterialTheme.typography.bodyLarge,
-                color = BljadflixColors.TextSecondary,
-                maxLines = 4,
+                color = BljadflixColors.TextBody,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(24.dp))
 
-        val continueEpisode = state.continueEpisode
-        if (continueEpisode != null) {
-            val hasWatched = allEpisodes.any { it.last_watched_at > 0 || it.progress_seconds > 0 }
-            val isAllCompleted = allEpisodes.isNotEmpty() && allEpisodes.all { it.is_completed }
-            val season = state.continueSeasonNumber
-            val episodeNumber = continueEpisode.episode_number.toString()
-            val label = when {
-                isAllCompleted && continueEpisode == allEpisodes.firstOrNull() -> stringResource(R.string.btn_watch_restart, season, episodeNumber)
-                !hasWatched -> stringResource(R.string.btn_watch_start, season, episodeNumber)
-                else -> stringResource(R.string.btn_watch_continue, season, episodeNumber)
-            }
-            TvActionButton(
-                text = label,
-                onClick = { actions.onPlayEpisode(continueEpisode) },
-                isPrimary = true,
-                icon = painterResource(R.drawable.ic_play),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(continueFocus)
-                    .then(scrollToTop)
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val continueEpisode = state.continueEpisode
+            if (continueEpisode != null) {
+                val hasWatched = allEpisodes.any { it.last_watched_at > 0 || it.progress_seconds > 0 }
+                val isAllCompleted = allEpisodes.isNotEmpty() && allEpisodes.all { it.is_completed }
+                val season = state.continueSeasonNumber
+                val episodeNumber = continueEpisode.episode_number.toString()
+                val label = when {
+                    isAllCompleted && continueEpisode == allEpisodes.firstOrNull() -> stringResource(R.string.btn_watch_restart, season, episodeNumber)
+                    !hasWatched -> stringResource(R.string.btn_watch_start, season, episodeNumber)
+                    else -> stringResource(R.string.btn_watch_continue, season, episodeNumber)
+                }
+                TvActionButton(
+                    text = label,
+                    onClick = { actions.onPlayEpisode(continueEpisode) },
+                    isPrimary = true,
+                    pill = true,
+                    icon = painterResource(R.drawable.ic_play),
+                    modifier = Modifier
+                        .focusRequester(continueFocus)
+                        .then(scrollToTop)
+                )
+            }
             TvActionButton(
                 text = stringResource(if (state.isWatchlisted) R.string.btn_watchlist_added else R.string.btn_watchlist_add),
                 onClick = actions.onToggleWatchlist,
+                pill = true,
                 icon = painterResource(if (state.isWatchlisted) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
                 iconTint = if (state.isWatchlisted) Color.Unspecified else null,
                 modifier = Modifier
-                    .weight(1f)
                     .focusRequester(watchlistFocus)
                     .then(scrollToTop)
             )
-            TvActionButton(
-                text = stringResource(if (state.isReindexing) R.string.btn_reindex_running else R.string.btn_reindex),
+            IconButton(
                 onClick = actions.onReindex,
                 enabled = !state.isReindexing,
-                icon = painterResource(R.drawable.ic_sync),
                 modifier = Modifier
-                    .weight(1f)
+                    .size(52.dp)
                     .then(scrollToTop),
-                trailing = if (state.isReindexing) {
-                    { LoadingIndicator(size = 18.dp, color = BljadflixColors.TextPrimary) }
+                colors = IconButtonDefaults.colors(
+                    containerColor = BljadflixColors.SurfaceElevated,
+                    contentColor = BljadflixColors.TextPrimary,
+                    focusedContainerColor = BljadflixColors.TextPrimary,
+                    focusedContentColor = BljadflixColors.Background,
+                    disabledContainerColor = BljadflixColors.SurfaceElevated,
+                    disabledContentColor = BljadflixColors.TextMuted
+                )
+            ) {
+                if (state.isReindexing) {
+                    LoadingIndicator(size = 22.dp, color = BljadflixColors.TextPrimary)
                 } else {
-                    null
+                    Icon(
+                        painterResource(R.drawable.ic_sync),
+                        contentDescription = stringResource(R.string.btn_reindex),
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
-            )
+            }
+        }
+        if (state.isReindexing) {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.btn_reindex_running), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextSecondary)
         }
 
         if (state.seasonsList.isNotEmpty()) {
-            Spacer(Modifier.height(30.dp))
-            Text(
-                stringResource(R.string.detail_seasons_header),
-                style = MaterialTheme.typography.labelLarge,
-                color = BljadflixColors.TextMuted
-            )
-            Spacer(Modifier.height(10.dp))
-            SeasonTabs(state, selectedTabFocus, onTabsDown, actions.onSelectSeason)
-            Spacer(Modifier.height(10.dp))
-            val watched = state.currentEpisodes.count { it.is_completed }
-            Text(
-                stringResource(R.string.season_progress, watched, state.currentEpisodes.size),
-                style = MaterialTheme.typography.bodyMedium,
-                color = BljadflixColors.TextSecondary
-            )
+            Spacer(Modifier.height(28.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SeasonTabs(state, selectedTabFocus, onTabsDown, actions.onSelectSeason)
+                }
+                Spacer(Modifier.width(16.dp))
+                val watched = state.currentEpisodes.count { it.is_completed }
+                Text(
+                    stringResource(R.string.season_progress, watched, state.currentEpisodes.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BljadflixColors.TextSecondary
+                )
+            }
         }
 
         val message = state.errorMessage
@@ -348,8 +340,8 @@ private fun SeasonTabs(
                 TabRowDefaults.PillIndicator(
                     currentTabPosition = position,
                     doesTabRowHaveFocus = doesTabRowHaveFocus,
-                    activeColor = primary,
-                    inactiveColor = primary.copy(alpha = 0.55f)
+                    activeColor = BljadflixColors.TextPrimary,
+                    inactiveColor = primary
                 )
             }
         }
@@ -365,8 +357,8 @@ private fun SeasonTabs(
                 colors = TabDefaults.pillIndicatorTabColors(
                     contentColor = BljadflixColors.TextSecondary,
                     selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    focusedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    focusedSelectedContentColor = MaterialTheme.colorScheme.onPrimary
+                    focusedContentColor = BljadflixColors.Background,
+                    focusedSelectedContentColor = BljadflixColors.Background
                 )
             ) {
                 Row(
@@ -391,76 +383,64 @@ private fun SeasonTabs(
 
 @Composable
 private fun EpisodeRow(episode: Episode, isContinue: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     val context = LocalContext.current
+    val remaining = episode.duration_seconds - episode.progress_seconds
+    val inProgress = !episode.is_completed && episode.progress_seconds > 0
+    val status = when {
+        episode.is_completed -> context.getString(R.string.episode_watched)
+        inProgress && remaining > 0 -> context.getString(R.string.episode_remaining, ceil(remaining / 60f).toInt().coerceAtLeast(1))
+        episode.duration_seconds > 0 -> context.getString(R.string.episode_duration, ceil(episode.duration_seconds / 60f).toInt())
+        else -> null
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = BljadflixColors.Surface.copy(alpha = 0.7f),
+            containerColor = if (isContinue) BljadflixColors.SurfaceElevated else BljadflixColors.Surface,
             contentColor = BljadflixColors.TextPrimary,
             focusedContainerColor = BljadflixColors.SurfaceFocused,
             focusedContentColor = BljadflixColors.TextPrimary
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(
-                BorderStroke(if (isContinue) 2.dp else 1.dp, if (isContinue) MaterialTheme.colorScheme.primary else BljadflixColors.Border),
-                shape = shape
-            ),
             focusedBorder = Border(BorderStroke(3.dp, BljadflixColors.TextPrimary), shape = shape)
         )
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .background(BljadflixColors.SurfaceElevated, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(stringResource(R.string.episode_number_label, episode.episode_number), style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.width(16.dp))
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                episode.episode_number.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                color = BljadflixColors.TextMuted,
+                modifier = Modifier.width(36.dp)
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     episode.title,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (episode.is_completed) BljadflixColors.TextMuted else BljadflixColors.TextPrimary
+                    color = if (episode.is_completed) BljadflixColors.TextSecondary else BljadflixColors.TextPrimary
                 )
-                if (!episode.is_completed && episode.progress_seconds > 0) {
+                if (inProgress) {
                     Spacer(Modifier.height(8.dp))
                     val progress = if (episode.duration_seconds > 0) episode.progress_seconds / episode.duration_seconds else 0.5f
-                    LinearProgress(progress = progress, modifier = Modifier.fillMaxWidth(0.7f))
-                    if (episode.duration_seconds > episode.progress_seconds) {
-                        Spacer(Modifier.height(6.dp))
-                        val minutes = ceil((episode.duration_seconds - episode.progress_seconds) / 60f).toInt().coerceAtLeast(1)
-                        Text(
-                            context.getString(R.string.episode_remaining, minutes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BljadflixColors.TextMuted
-                        )
+                    LinearProgress(progress = progress, modifier = Modifier.fillMaxWidth(0.5f), trackColor = BljadflixColors.Border)
+                }
+            }
+            if (status != null) {
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    status,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        episode.is_completed -> BljadflixColors.Success
+                        inProgress -> BljadflixColors.TextPrimary
+                        else -> BljadflixColors.TextMuted
                     }
-                }
-            }
-            if (isContinue) {
-                Spacer(Modifier.width(12.dp))
-                Box(
-                    Modifier
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.episode_continue_badge),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-            }
-            if (episode.is_completed) {
-                Spacer(Modifier.width(12.dp))
-                Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(26.dp))
+                )
             }
         }
     }
