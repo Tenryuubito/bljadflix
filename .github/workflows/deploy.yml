@@ -144,7 +144,7 @@ jobs:
             echo "::error::Secret MITTWALD_API_TOKEN fehlt"
             exit 1
           fi
-          echo "BACKEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-backend:${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "BACKEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${VERSION_CODE}" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
         with:
@@ -159,7 +159,7 @@ jobs:
 
       - name: Image bauen und hochladen
         run: |
-          docker build -t "$BACKEND_IMAGE" backend
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$BACKEND_IMAGE" backend
           docker push "$BACKEND_IMAGE"
 
       - uses: actions/setup-node@v4
