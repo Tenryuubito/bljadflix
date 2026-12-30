@@ -1,6 +1,7 @@
 package com.shadow.firetv
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -32,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.shadow.firetv.core.stream.AdBlocker
 import com.shadow.firetv.core.ui.theme.BljadflixTheme
 import com.shadow.firetv.feature.player.PlayerEvent
@@ -141,6 +144,9 @@ class PlayerActivity : AppCompatActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, INJECTED_JS, setOf("*"))
+        }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -149,6 +155,14 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 callback?.onCustomViewHidden()
+            }
+
+            override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (newProgress >= EARLY_INJECT_PROGRESS && view?.url != BLANK_PAGE) {
+                    view?.evaluateJavascript(INJECTED_JS, null)
+                }
             }
         }
         webView.webViewClient = object : WebViewClient() {
@@ -239,7 +253,7 @@ class PlayerActivity : AppCompatActivity() {
         val src = TextUtils.htmlEncode(url)
         val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width\"></head>" +
             "<body style=\"margin:0;background:#000\"><video src=\"$src\" autoplay playsinline " +
-            "style=\"width:100vw;height:100vh;background:#000\"></video></body></html>"
+            "style=\"position:fixed;top:0;left:0;width:100%;height:100%;background:#000\"></video></body></html>"
         webView.loadDataWithBaseURL(headers["Referer"] ?: url, html, "text/html", "utf-8", null)
     }
 
@@ -439,12 +453,13 @@ class PlayerActivity : AppCompatActivity() {
         private const val DPAD_SEEK_SECONDS = 10
         private const val MEDIA_SEEK_SECONDS = 30
         private const val SEEK_APPLY_DELAY_MS = 500L
+        private const val EARLY_INJECT_PROGRESS = 10
 
         private const val ACTIVE_VIDEO_JS =
             "(window.__bljadflixVideo ? window.__bljadflixVideo() : document.querySelector('video'))"
 
         private val INJECTED_JS = """
-            if (!window.__bljadflixInjected) {
+            if (window.top === window && !window.__bljadflixInjected) {
             window.__bljadflixInjected = true;
             window.open = function() { return null; };
 
@@ -468,7 +483,7 @@ class PlayerActivity : AppCompatActivity() {
                 return best;
             };
 
-            var VIDEO_PROPS = ['display', 'visibility', 'opacity', 'width', 'height', 'position', 'top', 'left', 'z-index', 'background', 'object-fit', 'transform'];
+            var VIDEO_PROPS = ['display', 'visibility', 'opacity', 'width', 'height', 'max-width', 'max-height', 'margin', 'position', 'top', 'left', 'right', 'bottom', 'z-index', 'background', 'object-fit', 'transform'];
             var ANCESTOR_PROPS = ['transform', 'filter', 'perspective', 'contain', 'will-change', 'opacity', 'visibility'];
 
             var releaseVideo = function(v) {
@@ -478,9 +493,9 @@ class PlayerActivity : AppCompatActivity() {
                 }
             };
 
-            var showVideo = function(video) {
+            var hideOthers = function(player) {
                 Array.prototype.forEach.call(document.body.children, function(el) {
-                    var keep = el === video || el.contains(video);
+                    var keep = el === player || el.contains(player);
                     if (keep && el.hasAttribute('data-bljadflix-hidden')) {
                         el.removeAttribute('data-bljadflix-hidden');
                         el.style.removeProperty('display');
@@ -489,6 +504,21 @@ class PlayerActivity : AppCompatActivity() {
                         el.style.setProperty('display', 'none', 'important');
                     }
                 });
+            };
+
+            var hideAdOverlays = function() {
+                Array.prototype.forEach.call(document.querySelectorAll('body > iframe, body > div > iframe'), function(f) {
+                    if (f.hasAttribute('data-bljadflix-hidden')) return;
+                    var fixed = getComputedStyle(f).position === 'fixed';
+                    if (!f.getAttribute('src') || fixed) {
+                        f.setAttribute('data-bljadflix-hidden', '1');
+                        f.style.setProperty('display', 'none', 'important');
+                    }
+                });
+            };
+
+            var showVideo = function(video) {
+                hideOthers(video);
                 for (var a = video.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
                     a.style.setProperty('transform', 'none', 'important');
                     a.style.setProperty('filter', 'none', 'important');
@@ -501,11 +531,16 @@ class PlayerActivity : AppCompatActivity() {
                 video.style.setProperty('display', 'block', 'important');
                 video.style.setProperty('visibility', 'visible', 'important');
                 video.style.setProperty('opacity', '1', 'important');
-                video.style.setProperty('width', '100vw', 'important');
-                video.style.setProperty('height', '100vh', 'important');
+                video.style.setProperty('width', '100%', 'important');
+                video.style.setProperty('height', '100%', 'important');
+                video.style.setProperty('max-width', 'none', 'important');
+                video.style.setProperty('max-height', 'none', 'important');
+                video.style.setProperty('margin', '0', 'important');
                 video.style.setProperty('position', 'fixed', 'important');
                 video.style.setProperty('top', '0', 'important');
                 video.style.setProperty('left', '0', 'important');
+                video.style.setProperty('right', '0', 'important');
+                video.style.setProperty('bottom', '0', 'important');
                 video.style.setProperty('z-index', '2147483647', 'important');
                 video.style.setProperty('background', 'black', 'important');
                 video.style.setProperty('object-fit', 'contain', 'important');
@@ -514,6 +549,8 @@ class PlayerActivity : AppCompatActivity() {
 
             setInterval(function() {
                 window.open = function() { return null; };
+                if (!document.body) return;
+                hideAdOverlays();
 
                 try {
                     if (typeof jwplayer === 'function') {
@@ -530,6 +567,7 @@ class PlayerActivity : AppCompatActivity() {
 
                 var video = window.__bljadflixVideo();
                 if (!video) return;
+                hideOthers(video);
                 if (!video.__bljadflixEnded) {
                     video.addEventListener('ended', function() { window.__videoEnded = '1'; });
                     video.__bljadflixEnded = true;
@@ -543,7 +581,7 @@ class PlayerActivity : AppCompatActivity() {
                 if (previous && previous !== video) releaseVideo(previous);
                 window.__bljadflixActive = video;
                 showVideo(video);
-            }, 500);
+            }, 250);
             }
         """.trimIndent()
 

@@ -156,5 +156,69 @@ class TestAniWorldIndexer(unittest.TestCase):
             self.assertIsNotNone(row)
             self.assertEqual(row["episode_url"], "https://aniworld.to/anime/stream/demo-anime/episode-1")
 
+    @patch.object(AniWorldIndexer, 'fetch_with_retry')
+    def test_current_layout_with_poster_and_plain_series_urls(self, mock_fetch):
+        detail_html = """
+        <html>
+            <head><title>Bleach Staffel 1 | AniWorld</title></head>
+            <body>
+                <h1>Bleach</h1>
+                <div class="series-hero__poster"><picture><source srcset="/media/a.avif"><img class="img-fluid w-100" src="/media/images/channel/desktop/bleach?format=jpg" alt="Bleach"></picture></div>
+                <a href="/genre/action">Action</a>
+                <a href="/genre/gersub">SUB
+                Deutsche Untertitel</a>
+                <a href="/anime/bleach/staffel-1">1</a>
+                <table class="episode-table">
+                    <tr class="episode-row" onclick="window.location='/anime/bleach/staffel-1/episode-1'">
+                        <th>1</th><td><strong class="episode-title-ger">Der Tag</strong></td>
+                    </tr>
+                </table>
+            </body>
+        </html>
+        """
+        res = MagicMock()
+        res.text = detail_html
+        mock_fetch.return_value = res
+
+        s_url = "https://aniworld.to/anime/bleach"
+        url, success, _ = self.indexer.process_single_series(s_url)
+        self.assertTrue(success)
+
+        with self.db.get_content_connection("aniworld", row_factory=True) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT cover_url, genre FROM content_index WHERE source_page_url = ?", (s_url,))
+            row = cursor.fetchone()
+            self.assertEqual(row["cover_url"], "https://aniworld.to/media/images/channel/desktop/bleach?format=jpg")
+            self.assertEqual(row["genre"], "Action")
+            cursor.execute("SELECT season_number, episode_number, title, episode_url FROM episodes")
+            self.assertEqual(
+                tuple(cursor.fetchone()),
+                (1, 1, "Der Tag", "https://aniworld.to/anime/bleach/staffel-1/episode-1")
+            )
+
+    @patch.object(AniWorldIndexer, 'process_single_series')
+    @patch.object(AniWorldIndexer, 'fetch_with_retry')
+    def test_catalog_collects_only_series_pages(self, mock_fetch, mock_process):
+        res = MagicMock()
+        res.text = """
+        <a href="/anime/bleach">Bleach</a>
+        <a href="/anime/naruto/">Naruto</a>
+        <a href="/anime/bleach/staffel-1">Staffel</a>
+        <a href="/genre/action">Action</a>
+        <a href="https://aniworld.to/anime/stream/one-piece">One Piece</a>
+        """
+        mock_fetch.return_value = res
+        mock_process.side_effect = lambda url: (url, True, "ok")
+
+        self.indexer.scrape_all_series(incremental=False)
+
+        called = sorted(c.args[0] for c in mock_process.call_args_list)
+        self.assertEqual(called, [
+            "https://aniworld.to/anime/bleach",
+            "https://aniworld.to/anime/naruto/",
+            "https://aniworld.to/anime/stream/one-piece",
+        ])
+        mock_fetch.assert_called_once_with("https://aniworld.to/animes")
+
 if __name__ == "__main__":
     unittest.main()

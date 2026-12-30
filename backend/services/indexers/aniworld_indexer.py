@@ -1,12 +1,16 @@
 import concurrent.futures
 import re
 from typing import Tuple, Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from .base_indexer import BaseIndexer
 from database import DatabaseManager
 from config import Config
+
+SERIES_PATH = re.compile(r'^/anime/(?:stream/)?[^/]+/?$')
+LANGUAGE_GENRES = {"ger", "gersub", "engsub"}
+
 
 class AniWorldIndexer(BaseIndexer):
     def __init__(self, db: DatabaseManager, config: Config):
@@ -49,7 +53,11 @@ class AniWorldIndexer(BaseIndexer):
                 description = "Keine Beschreibung verfügbar."
 
             cover_url = ""
-            cover_container = detail_soup.find('div', class_='seriesCoverBox') or detail_soup.find('div', class_='col-3 col-md-3 col-lg-2 d-none d-md-block')
+            cover_container = (
+                detail_soup.find('div', class_='series-hero__poster') or
+                detail_soup.find('div', class_='seriesCoverBox') or
+                detail_soup.find('div', class_='col-3 col-md-3 col-lg-2 d-none d-md-block')
+            )
             if cover_container:
                 img_tag = cover_container.find('img')
                 if img_tag:
@@ -58,7 +66,11 @@ class AniWorldIndexer(BaseIndexer):
                     if cover_url:
                         cover_url = urljoin(s_url, cover_url)
 
-            genres_list = [a.text.strip() for a in detail_soup.find_all('a', href=True) if "/genre/" in a['href'].lower() and a.text.strip()]
+            genres_list = [
+                a.text.strip() for a in detail_soup.find_all('a', href=True)
+                if "/genre/" in a['href'].lower() and a.text.strip()
+                and a['href'].rstrip('/').rsplit('/', 1)[-1].lower() not in LANGUAGE_GENRES
+            ]
             genre_str = ", ".join(sorted(list(set(genres_list)))) if genres_list else "Anime"
 
             season_links = set([s_url])
@@ -133,7 +145,7 @@ class AniWorldIndexer(BaseIndexer):
             return s_url, False, str(e)
 
     def scrape_all_series(self, limit: Optional[int] = None, incremental: bool = True):
-        catalog_urls = [f"{self.base_url}/animes", f"{self.base_url}/serien"]
+        catalog_urls = [f"{self.base_url}/animes"]
         series_links = set()
 
         mode_str = "Inkrementelle " if incremental else "Vollständige "
@@ -143,9 +155,8 @@ class AniWorldIndexer(BaseIndexer):
                 res = self.fetch_with_retry(cat_url)
                 soup = BeautifulSoup(res.text, 'lxml')
                 for a in soup.find_all('a', href=True):
-                    href = a['href']
-                    if "/anime/stream/" in href or "/serie/stream/" in href:
-                        full = urljoin(self.base_url, href)
+                    full = urljoin(self.base_url, a['href'])
+                    if SERIES_PATH.match(urlparse(full).path):
                         series_links.add(full)
             except Exception as e:
                 self.log(f"Hinweis beim Laden der Katalog-Seite {cat_url}: {e}", "WARN")

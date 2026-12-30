@@ -52,7 +52,14 @@ object AdBlocker {
         "profitablecpmrate.com",
         "profitablegatecpm.com",
         "acscdn.com",
-        "rtmark.net"
+        "rtmark.net",
+        "connatix.com",
+        "ads-twitter.com",
+        "nresystems.com",
+        "show-sb.com",
+        "jwpltx.com",
+        "openfpcdn.io",
+        "feafree.org"
     )
 
     private val AD_HOST_KEYWORDS = listOf(
