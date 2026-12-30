@@ -56,7 +56,7 @@ jobs:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$BACKEND_URL" ]; then
-            echo "::error::Repository-Variable BACKEND_URL fehlt (z. B. http://34.12.34.56:8000/)"
+            echo "::error::Repository-Variable BACKEND_URL fehlt (z. B. https://bljadflix.example.de/)"
             exit 1
           fi
           if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
@@ -124,69 +124,60 @@ jobs:
   deploy:
     needs: [backend-tests, android-build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+      MITTWALD_STACK_ID: ${{ vars.MITTWALD_STACK_ID }}
+      MITTWALD_API_TOKEN: ${{ secrets.MITTWALD_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Konfiguration prüfen
+        run: |
+          if [ -z "$MITTWALD_STACK_ID" ]; then
+            echo "::error::Repository-Variable MITTWALD_STACK_ID fehlt"
+            exit 1
+          fi
+          if [ -z "$MITTWALD_API_TOKEN" ]; then
+            echo "::error::Secret MITTWALD_API_TOKEN fehlt"
+            exit 1
+          fi
+          echo "BACKEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-backend:${VERSION_CODE}" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
         with:
           name: apks
-          path: dist
+          path: backend/updates
 
-      - name: SSH einrichten
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image bauen und hochladen
         run: |
-          mkdir -p ~/.ssh
-          echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
-            echo "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          else
-            ssh-keyscan -H "$DEPLOY_HOST" > ~/.ssh/known_hosts
-          fi
-          echo "SSH_CMD=ssh -i $HOME/.ssh/id_deploy -o BatchMode=yes" >> "$GITHUB_ENV"
+          docker build -t "$BACKEND_IMAGE" backend
+          docker push "$BACKEND_IMAGE"
 
-      - name: Server vorbereiten
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Container-Stack auf Mittwald aktualisieren
+        run: npx -y @mittwald/cli@1.32.0 stack deploy --stack-id "$MITTWALD_STACK_ID" --compose-file docker-compose.yml
+
+      - name: Neue Version prüfen
         run: |
-          $SSH_CMD "$DEPLOY_USER@$DEPLOY_HOST" '
-            set -e
-            command -v rsync >/dev/null || sudo apt-get install -y rsync
-            mkdir -p ~/bljadflix/backend/updates/.incoming
-          '
-
-      - name: Backend-Code übertragen
-        run: >
-          rsync -az
-          --exclude '*.db' --exclude '*.db-*'
-          --exclude 'config.json' --exclude 'updates/' --exclude 'image_cache/'
-          --exclude '__pycache__/' --exclude '*.log'
-          -e "$SSH_CMD"
-          backend/ "$DEPLOY_USER@$DEPLOY_HOST:bljadflix/backend/"
-
-      - name: APKs übertragen
-        run: rsync -az -e "$SSH_CMD" dist/ "$DEPLOY_USER@$DEPLOY_HOST:bljadflix/backend/updates/.incoming/"
-
-      - name: Abhängigkeiten aktualisieren, APKs freigeben, Dienst neu starten
-        run: |
-          $SSH_CMD "$DEPLOY_USER@$DEPLOY_HOST" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          cd ~/bljadflix
-          venv/bin/pip install -q -r backend/requirements.txt
-          mv backend/updates/.incoming/bljadflix-main.apk backend/updates/bljadflix-main.apk
-          mv backend/updates/.incoming/bljadflix-launcher.apk backend/updates/bljadflix-launcher.apk
-          mv backend/updates/.incoming/version.json backend/updates/version.json
-          sudo systemctl restart bljadflix
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8000/app/version >/dev/null; then
-              echo "Backend läuft."
+          for i in $(seq 1 30); do
+            code=$(curl -fsS "${BACKEND_URL%/}/app/version" 2>/dev/null | python3 -c "import json, sys; print(json.load(sys.stdin)['mainApp']['versionCode'])" 2>/dev/null || true)
+            if [ "$code" = "$VERSION_CODE" ]; then
+              echo "Backend läuft mit Version $VERSION_CODE."
               exit 0
             fi
-            sleep 2
+            sleep 10
           done
-          sudo journalctl -u bljadflix -n 80 --no-pager
+          echo "::error::Backend meldet nach 5 Minuten nicht Version $VERSION_CODE (zuletzt: ${code:-keine Antwort})"
           exit 1
-          REMOTE

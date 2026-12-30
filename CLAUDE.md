@@ -9,7 +9,7 @@ Bljadflix: Streaming-Client für Amazon Fire TV mit eigenem Python-Backend, das 
 | `app/` | Fire-TV-App (`com.shadow.firetv`), Kotlin, Jetpack Compose for TV |
 | `installer/` | Launcher/Updater-App (`com.shadow.firetv.installer`), vergleicht die installierte Version mit `/app/version`, lädt die Haupt-App-APK und installiert sie. Kein Login. |
 | `backend/` | FastAPI-Server, SQLite, Scraper/Indexer, Admin-Dashboard |
-| `setup_server.sh` | Einrichtung auf Ubuntu-VPS (venv, `config.json`, systemd-Dienst `bljadflix`) |
+| `backend/Dockerfile`, `docker-compose.yml` | Container-Image des Backends und Stack-Definition für den Mittwald-Container-Stack |
 | `start_backend.bat` | Backend lokal unter Windows starten |
 
 ## Befehle
@@ -35,7 +35,16 @@ python -m unittest discover -s tests -t .
 python -m unittest tests.test_sto_indexer
 ```
 
-`config.json` liegt im Projekt-Hauptverzeichnis (nicht in `backend/`), ist gitignored und Pflicht. Ohne `backend_port` beendet sich das Backend sofort. Ohne `admin_password` bleiben Dashboard und alle Admin-Routen gesperrt (503). Optional sind `backend_ip`, `default_source`, `indexer_interval_hours`, `sources`, `auto_ban_hours` (Dauer automatischer Sperren, Standard 24) und `trusted_proxies` (Liste von Proxy-IPs, nur von diesen wird `X-Forwarded-For` übernommen). Die Umgebungsvariablen `BLJADFLIX_CONFIG` und `BLJADFLIX_DB_DIR` überschreiben den Pfad zur Konfiguration bzw. zu den Datenbanken.
+Container lokal:
+
+```bash
+docker build -t bljadflix-backend backend
+docker run -p 8000:8000 -v bljadflix-data:/data bljadflix-backend
+```
+
+Im Container liegen Datenbanken, `image_cache/` und `config.json` im Volume `/data` (`BLJADFLIX_DB_DIR=/data`, `BLJADFLIX_CONFIG=/data/config.json`). `start.sh` wartet, bis `/data/config.json` existiert, und startet dann uvicorn fest auf Port 8000. `backend_port` und `backend_ip` gelten nur für `python app_backend.py`.
+
+`config.json` liegt im Projekt-Hauptverzeichnis (nicht in `backend/`), ist gitignored und Pflicht. Ohne `backend_port` beendet sich das Backend sofort. Ohne `admin_password` bleiben Dashboard und alle Admin-Routen gesperrt (503). Optional sind `backend_ip`, `default_source`, `indexer_interval_hours`, `sources`, `auto_ban_hours` (Dauer automatischer Sperren, Standard 24) und `trusted_proxies` (Liste von Proxy-IPs oder Netzen in CIDR-Schreibweise, nur von diesen wird `X-Forwarded-For` übernommen, als Client-IP gilt der letzte Eintrag, der kein vertrauenswürdiger Proxy ist). Hinter dem Mittwald-Ingress müssen dessen Netze eingetragen sein, sonst erscheinen alle Nutzer mit derselben IP und eine automatische Sperre trifft alle. Die Umgebungsvariablen `BLJADFLIX_CONFIG` und `BLJADFLIX_DB_DIR` überschreiben den Pfad zur Konfiguration bzw. zu den Datenbanken.
 
 ## CI/CD und Verteilung
 
@@ -43,11 +52,11 @@ python -m unittest tests.test_sto_indexer
 
 1. `backend-tests`: Backend-Unit-Tests.
 2. `android-build`: Android-Unit-Tests, danach signierte Release-APKs von App und Installer. Die Backend-Adresse kommt aus der Repository-Variable `BACKEND_URL`, `versionCode` ist die GitHub-Run-Nummer, `versionName` lautet `1.0.<run>`. Der Job schreibt außerdem `version.json`.
-3. `deploy` (nur wenn 1 und 2 grün sind): überträgt `backend/` per rsync nach `~/bljadflix/backend/` auf der Google-Cloud-VM. `*.db`, `config.json` und `updates/` bleiben dabei unangetastet. Danach werden APKs und `version.json` nach `backend/updates/` verschoben, `pip install` ausgeführt, `bljadflix` neu gestartet und `/app/version` geprüft.
+3. `deploy` (nur wenn 1 und 2 grün sind): legt APKs und `version.json` nach `backend/updates/`, baut daraus das Image `ghcr.io/<repo>-backend:<run>` (Backend und passende APKs immer im selben Stand), lädt es in die GitHub Container Registry und aktualisiert mit `mw stack deploy` (Mittwald-CLI) den Container-Stack aus `docker-compose.yml`. Danach wartet der Job, bis `<BACKEND_URL>/app/version` die neue `versionCode` meldet. Das Volume `/data` mit Datenbanken und `config.json` bleibt dabei erhalten.
 
-Benötigte Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, optional `DEPLOY_KNOWN_HOSTS`, außerdem `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS` und `SIGNING_KEY_PASSWORD`. Variable: `BACKEND_URL`. Lokal gebaute Release-APKs werden nur signiert, wenn `SIGNING_KEYSTORE_PATH` gesetzt ist. Den Keystore niemals wechseln, sonst lassen sich installierte Apps nicht mehr aktualisieren.
+Benötigte Secrets: `MITTWALD_API_TOKEN`, `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS` und `SIGNING_KEY_PASSWORD`. Variablen: `BACKEND_URL` (öffentliche HTTPS-Adresse mit abschließendem `/`) und `MITTWALD_STACK_ID`. Mittwald braucht Lesezugriff auf das Image in `ghcr.io` (Registry im Projekt hinterlegen oder Paket öffentlich machen). Lokal gebaute Release-APKs werden nur signiert, wenn `SIGNING_KEYSTORE_PATH` gesetzt ist. Den Keystore niemals wechseln, sonst lassen sich installierte Apps nicht mehr aktualisieren.
 
-Erstinstallation auf einem Fire TV: In der App „Downloader“ `http://<server>:8000/install` öffnen. Das leitet auf die Installer-APK weiter.
+Erstinstallation auf einem Fire TV: In der App „Downloader“ `<BACKEND_URL>install` öffnen. Das leitet auf die Installer-APK weiter.
 
 Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app/version` ab (`feature/update/UpdateViewModel`). Ist `mainApp.versionCode` höher als der eigene, erscheint nach dem Splash ein Dialog. „Jetzt aktualisieren“ startet den Installer und beendet die App. Der Installer arbeitet beim Start automatisch (`AutoMode.FULL`): Ist `launcher.versionCode` höher als der eigene, lädt und installiert er zuerst sich selbst, danach die Haupt-App. Ist alles aktuell, startet er die Haupt-App und beendet sich. Nach der Rückkehr aus dem System-Installationsdialog prüft er erneut (`AutoMode.LAUNCH_ONLY`), damit ein abgebrochenes Update keine Endlosschleife erzeugt. Nach dem eigenen Update startet `SelfUpdateReceiver` (`MY_PACKAGE_REPLACED`) den Installer neu. Unter Fire OS 8 (Android 11) kann das System diesen Start aus dem Hintergrund blockieren. Dann bleibt „Öffnen“ im Installationsdialog. Die Haupt-App startet er über `getLeanbackLaunchIntentForPackage`, weil sie nur `LEANBACK_LAUNCHER` deklariert. Die Bestätigung im Android-Installationsdialog lässt sich bei Sideload-Apps nicht umgehen. Der Installer braucht die Freigabe „Apps unbekannter Herkunft“. Fehlt sie, öffnet er die passende Einstellungsseite und installiert nach der Rückkehr automatisch weiter.
 
@@ -69,7 +78,7 @@ Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app
 
 - `app_backend.py` erzeugt alle Services als Modul-Globals und definiert sämtliche Routen. Logik gehört in `services/`, Pydantic-Modelle in `models/`.
 - Listen-Endpunkte (`/movies`, `/movies/genre/…`, `/search`, Watchlist, Weiterschauen) müssen `source` in jedem Eintrag mitliefern. Die App lädt Cover, Episoden und Streams mit genau dieser Quelle, eine falsche Quelle zeigt fremde Serien.
-- Datenbanken (SQLite, WAL) liegen in `backend/`: `users.db` für Nutzer, Sessions, Fortschritt, Watchlist, Logs und Sperren, dazu je Quelle `movies_<source>.db` (`content_index`, `episodes`, `video_links`). Content-IDs sind nur innerhalb einer Quelle eindeutig, deshalb trägt jede Nutzer-Tabelle eine `source`-Spalte. `DatabaseManager.sanitize_source` bereinigt Quellnamen und fällt auf `aniworld` zurück.
+- Datenbanken (SQLite, WAL) liegen in `BLJADFLIX_DB_DIR` (Container: `/data`, lokal `backend/`): `users.db` für Nutzer, Sessions, Fortschritt, Watchlist, Logs und Sperren, dazu je Quelle `movies_<source>.db` (`content_index`, `episodes`, `video_links`). Content-IDs sind nur innerhalb einer Quelle eindeutig, deshalb trägt jede Nutzer-Tabelle eine `source`-Spalte. `DatabaseManager.sanitize_source` bereinigt Quellnamen und fällt auf `aniworld` zurück.
 - Schema-Änderungen laufen nur über `CREATE TABLE IF NOT EXISTS` in `DatabaseManager.init_db()`. Migrationen gibt es keine.
 - Indexer: `services/indexers/<quelle>_indexer.py` erben von `BaseIndexer` (Retry, rotierende User-Agents, `save_series_to_db`) und implementieren `process_single_series(url)` und `scrape_all_series(limit, incremental)`. `IndexerService` verteilt nach Quelle, `SchedulerService` startet alle `indexer_interval_hours` (Standard 12) einen Lauf. Fortschritt landet in `indexer_logger` und erscheint live im Dashboard. Einzelne Serien werden beim Abruf der Episoden und beim Sync höchstens alle 6 h neu gescrapt (`SERIES_REFRESH_SECONDS`), nur `POST /movies/{id}/reindex` erzwingt einen sofortigen Lauf.
 - `StreamService.resolve_stream` folgt Redirects und iframes bis zur Hoster- oder Medien-URL und speichert das Ergebnis 2 h in `video_links`.
@@ -78,8 +87,8 @@ Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app
 - Eine aktive Session pro Nutzer. Ein Login auf einem anderen Gerät ersetzt die Session, das alte Gerät bekommt 409, ebenso Anfragen ohne passende `X-Device-ID`. Nach 3 Fehlversuchen werden IP und Gerät für `auto_ban_hours` gesperrt (`banned_devices`, erkennbar am Grund `AUTO_BAN_REASON`), manuelle Sperren aus dem Dashboard gelten dauerhaft. Die Middleware blockt gesperrte Clients bei jedem Request.
 - Admin-Dashboard: `/dashboard` liefert das HTML aus `dashboard_view.py` (Tailwind, Chart.js, Vanilla JS). Die Anmeldung erfolgt mit `admin_password` über `POST /admin/api/login`, das ein Token zurückgibt (12 h gültig, nur im Speicher, nach 5 Fehlversuchen 15 min Sperre pro IP). Das Dashboard speichert es in `sessionStorage` und schickt es als `X-Admin-Token` mit. Alle `/admin/*`-Routen außer Login, Logout und Dashboard-Seite hängen an `admin_router` mit `Depends(require_admin)`. `/admin/trigger-index` akzeptiert auch ein normales Nutzer-Token, weil die TV-App den Indexer startet. Neue Admin-Routen gehören an `admin_router`, nicht an `app`.
 - Datenbank-Explorer: Tabellennamen werden gegen `sqlite_master` geprüft und Bezeichner mit `_quote_identifier` maskiert. Niemals Namen ungeprüft in SQL einsetzen.
-- Cover (öffentlich, ohne Login): `/cover/{source}/{content_id}` schlägt die `cover_url` in der Datenbank nach (keine frei wählbaren URLs), lädt das Bild, verkleinert es mit Pillow auf 300 px Breite und legt es in `backend/image_cache/` ab. Der Ordner ist gitignored und vom Deploy-rsync ausgenommen.
-- App-Verteilung (öffentlich, ohne Login): `/app/version` liest `backend/updates/version.json`. `/app/download/main` und `/app/download/launcher` liefern die APKs aus `backend/updates/` und fallen sonst auf die Debug-Build-Ausgaben zurück.
+- Cover (öffentlich, ohne Login): `/cover/{source}/{content_id}` schlägt die `cover_url` in der Datenbank nach (keine frei wählbaren URLs), lädt das Bild, verkleinert es mit Pillow auf 300 px Breite und legt es in `image_cache/` im Datenbank-Verzeichnis ab. Der Ordner ist gitignored und nicht im Image.
+- App-Verteilung (öffentlich, ohne Login): `/app/version` liest `backend/updates/version.json` (im Image enthalten). `/app/download/main` und `/app/download/launcher` liefern die APKs aus `backend/updates/` und fallen sonst auf die Debug-Build-Ausgaben zurück.
 
 ## Tests
 

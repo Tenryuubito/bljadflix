@@ -1,0 +1,12 @@
+**/__pycache__
+*.py[cod]
+*.db
+*.db-*
+*.log
+config.json
+image_cache/
+tests/
+venv/
+.venv/
+Dockerfile
+.dockerignore

@@ -1,0 +1,14 @@
+services:
+  backend:
+    image: ${BACKEND_IMAGE}
+    command: ["sh", "/app/start.sh"]
+    environment:
+      BLJADFLIX_DB_DIR: /data
+      BLJADFLIX_CONFIG: /data/config.json
+    ports:
+      - "8000:8000"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
