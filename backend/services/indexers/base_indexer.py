@@ -2,7 +2,7 @@ import random
 import requests
 import threading
 import time
-from typing import Tuple, List, Optional
+from typing import Dict, Tuple, List, Optional
 from database import DatabaseManager
 from config import Config
 from services.indexer_logger import indexer_logger
@@ -65,15 +65,29 @@ class BaseIndexer:
                 continue
         raise Exception(f"Fehlgeschlagen nach {max_retries} Versuchen für URL: {url}")
 
-    def get_indexed_urls(self) -> set:
+    def get_index_stamps(self) -> Dict[str, float]:
         try:
             with self.db.get_content_connection(self.source_id) as conn:
                 cursor = conn.cursor()
-                cursor.execute("SELECT source_page_url FROM content_index")
-                return {row[0].rstrip('/') for row in cursor.fetchall() if row[0]}
+                cursor.execute('''
+                    SELECT c.source_page_url, COALESCE(s.indexed_at, 0)
+                    FROM content_index c LEFT JOIN index_state s ON s.source_page_url = c.source_page_url
+                ''')
+                return {row[0].rstrip('/'): row[1] for row in cursor.fetchall() if row[0]}
         except Exception as e:
             self.log(f"Fehler beim Abrufen bereits indexierter URLs: {e}", "WARN")
-            return set()
+            return {}
+
+    def order_links(self, links: List[str], incremental: bool) -> List[str]:
+        stamps = self.get_index_stamps()
+        new_links = [u for u in links if u.rstrip('/') not in stamps]
+        if incremental:
+            skipped = len(links) - len(new_links)
+            if skipped > 0:
+                self.log(f"{skipped} von {len(links)} Links bereits in DB (übersprungen).", "INFO")
+            return new_links
+        known = sorted((u for u in links if u.rstrip('/') in stamps), key=lambda u: stamps[u.rstrip('/')])
+        return new_links + known
 
     def process_single_series(self, s_url: str) -> Tuple[str, bool, str]:
         raise NotImplementedError("process_single_series muss in abgeleiteter Klasse implementiert werden.")
@@ -92,6 +106,10 @@ class BaseIndexer:
                         title=excluded.title, description=excluded.description,
                         cover_url=excluded.cover_url, genre=excluded.genre
                 ''', (title, description, cover_url, source_page_url, genre_str))
+                cursor.execute('''
+                    INSERT INTO index_state (source_page_url, indexed_at) VALUES (?, ?)
+                    ON CONFLICT(source_page_url) DO UPDATE SET indexed_at=excluded.indexed_at
+                ''', (source_page_url, time.time()))
 
                 cursor.execute("SELECT id FROM content_index WHERE source_page_url=?", (source_page_url,))
                 row = cursor.fetchone()

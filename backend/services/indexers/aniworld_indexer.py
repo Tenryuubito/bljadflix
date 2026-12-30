@@ -162,16 +162,8 @@ class AniWorldIndexer(BaseIndexer):
                 self.log(f"Hinweis beim Laden der Katalog-Seite {cat_url}: {e}", "WARN")
 
         all_links = sorted(list(series_links))
-        total_found = len(all_links)
 
-        if incremental:
-            existing_urls = self.get_indexed_urls()
-            links_list = [u for u in all_links if u.rstrip('/') not in existing_urls]
-            skipped_count = total_found - len(links_list)
-            if skipped_count > 0:
-                self.log(f"{skipped_count} von {total_found} Anime/Serien-Links bereits in DB (übersprungen).", "INFO")
-        else:
-            links_list = all_links
+        links_list = self.order_links(all_links, incremental)
 
         if limit and limit > 0:
             links_list = links_list[:limit]

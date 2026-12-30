@@ -14,6 +14,12 @@ from services.indexers.aniworld_indexer import AniWorldIndexer
 from services.indexers.filmo_indexer import FilmoIndexer
 from services.indexers.sto_indexer import StoIndexer
 
+def _done(result):
+    future = MagicMock()
+    future.result.return_value = result
+    return future
+
+
 class TestIncrementalIndexing(unittest.TestCase):
 
     def setUp(self):
@@ -76,6 +82,25 @@ class TestIncrementalIndexing(unittest.TestCase):
         indexer.scrape_all_series(incremental=False)
 
         self.assertEqual(mock_process.call_count, 2)
+
+    @patch.object(AniWorldIndexer, 'fetch_with_retry')
+    def test_full_run_starts_with_new_then_oldest(self, mock_fetch):
+        names = ["alpha", "bravo", "charlie", "delta"]
+        mock_fetch.return_value.text = "".join(f'<a href="/anime/{n}">{n}</a>' for n in names)
+        indexer = AniWorldIndexer(self.db, self.config_mock)
+        url = lambda n: f"https://aniworld.to/anime/{n}"
+        with patch('services.indexers.base_indexer.time.time', side_effect=[300.0, 100.0, 200.0]):
+            for n in ["alpha", "bravo", "delta"]:
+                indexer.save_series_to_db(n, "", "", url(n), "", [])
+
+        processed = []
+        with patch.object(AniWorldIndexer, 'process_single_series', side_effect=lambda u: processed.append(u) or (u, True, "ok")), \
+                patch('services.indexers.aniworld_indexer.concurrent.futures.ThreadPoolExecutor') as executor:
+            executor.return_value.__enter__.return_value.submit.side_effect = lambda fn, u: _done(fn(u))
+            with patch('services.indexers.aniworld_indexer.concurrent.futures.as_completed', side_effect=lambda fs: list(fs)):
+                indexer.scrape_all_series(incremental=False)
+
+        self.assertEqual(processed, [url("charlie"), url("bravo"), url("delta"), url("alpha")])
 
     @patch.object(StoIndexer, 'process_single_series')
     @patch.object(StoIndexer, 'fetch_with_retry')

@@ -209,4 +209,10 @@ class DatabaseManager:
                             FOREIGN KEY (episode_id) REFERENCES episodes (id)
                         )
                     ''')
+                    cursor.execute('''
+                        CREATE TABLE IF NOT EXISTS index_state (
+                            source_page_url TEXT PRIMARY KEY,
+                            indexed_at REAL NOT NULL
+                        )
+                    ''')
                     c_conn.commit()
