@@ -17,8 +17,12 @@ import com.shadow.firetv.core.network.MovieApi
 import com.shadow.firetv.core.source.SourceManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import retrofit2.HttpException
 
 class MovieRepositoryImpl(
@@ -125,4 +129,39 @@ class MovieRepositoryImpl(
 
     override suspend fun getAppVersion(): Result<AppVersionResponse> =
         safeApiCall { api.getAppVersion() }
+
+    override suspend fun downloadFile(url: String, target: File, onProgress: (Int) -> Unit): Result<File> {
+        val partial = File(target.path + ".part")
+        val result = safeApiCall {
+            target.parentFile?.mkdirs()
+            api.downloadFile(url).use { body ->
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    partial.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var written = 0L
+                        var lastProgress = -1
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            written += read
+                            if (total > 0) {
+                                val progress = (written * 100 / total).toInt()
+                                if (progress != lastProgress) {
+                                    lastProgress = progress
+                                    onProgress(progress)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!partial.renameTo(target)) throw IOException("Datei konnte nicht gespeichert werden")
+            target
+        }
+        if (result.isFailure) partial.delete()
+        return result
+    }
 }

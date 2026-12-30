@@ -227,10 +227,10 @@ class TestAuthAndBanService(unittest.TestCase):
         resp = self.client.post("/admin/trigger-index?source=aniworld")
         self.assertEqual(resp.status_code, 401)
 
-    def test_install_shortcut_redirects_to_launcher_download(self):
+    def test_install_shortcut_redirects_to_main_app_download(self):
         resp = self.client.get("/install", follow_redirects=False)
         self.assertEqual(resp.status_code, 307)
-        self.assertEqual(resp.headers["location"], "/app/download/launcher")
+        self.assertEqual(resp.headers["location"], "/app/download/main")
 
     def test_unauthenticated_api_access_is_blocked(self):
         resp = self.client.get("/movies")

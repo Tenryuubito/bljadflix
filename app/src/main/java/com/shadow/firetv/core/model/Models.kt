@@ -105,5 +105,6 @@ data class AppVersionResponse(
 data class MainAppVersion(
     val versionCode: Int,
     val versionName: String,
-    val changelog: String? = null
+    val changelog: String? = null,
+    val downloadUrl: String? = null
 )

@@ -1,13 +1,17 @@
 package com.shadow.firetv
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -21,7 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.shadow.firetv.core.model.ContinueWatchingItem
-import com.shadow.firetv.core.model.MainAppVersion
 import com.shadow.firetv.core.model.Movie
 import com.shadow.firetv.core.theme.ThemeManager
 import com.shadow.firetv.core.ui.components.DialogAction
@@ -34,13 +37,18 @@ import com.shadow.firetv.feature.main.MainScreen
 import com.shadow.firetv.feature.main.MainViewModel
 import com.shadow.firetv.feature.main.SplashOverlay
 import com.shadow.firetv.feature.settings.SettingsActivity
+import com.shadow.firetv.feature.update.UpdateEvent
+import com.shadow.firetv.feature.update.UpdateUiState
 import com.shadow.firetv.feature.update.UpdateViewModel
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory() }
-    private val updateViewModel: UpdateViewModel by viewModels { UpdateViewModel.Factory() }
+    private val updateViewModel: UpdateViewModel by viewModels {
+        UpdateViewModel.Factory(File(File(cacheDir, "updates"), "bljadflix-update.apk"))
+    }
 
     private var isSplashAnimDone = false
     private var isIntroAudioDone = false
@@ -48,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var mediaPlayer: MediaPlayer? = null
     private val isSplashVisible = mutableStateOf(true)
     private val optionsItem = mutableStateOf<ContinueWatchingItem?>(null)
+    private var awaitingInstallPermission = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,7 +81,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             BljadflixTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
-                val update by updateViewModel.availableUpdate.collectAsStateWithLifecycle()
+                val update by updateViewModel.uiState.collectAsStateWithLifecycle()
                 val splashVisible by isSplashVisible
                 val options by optionsItem
 
@@ -98,9 +107,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 options?.let { item -> ContinueWatchingOptionsDialog(item) }
-                val pendingUpdate = update
-                if (pendingUpdate != null && !splashVisible && options == null) {
-                    UpdateDialog(pendingUpdate)
+                if (update.available != null && !splashVisible && options == null) {
+                    UpdateDialog(update)
                 }
             }
         }
@@ -133,7 +141,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun UpdateDialog(update: MainAppVersion) {
+    private fun UpdateDialog(state: UpdateUiState) {
+        val update = state.available ?: return
+        if (state.isDownloading) {
+            TvDialog(
+                title = stringResource(R.string.update_dialog_title),
+                message = stringResource(R.string.update_downloading, update.versionName, state.progress),
+                onDismiss = updateViewModel::cancelDownload,
+                actions = listOf(DialogAction(stringResource(R.string.dialog_cancel), onClick = updateViewModel::cancelDownload))
+            )
+            return
+        }
         val changelog = update.changelog?.takeIf { it.isNotBlank() }
         val message = buildString {
             append(stringResource(R.string.update_dialog_message, update.versionName, BuildConfig.VERSION_NAME))
@@ -141,19 +159,32 @@ class MainActivity : AppCompatActivity() {
                 append("\n\n")
                 append(changelog)
             }
+            state.error?.let {
+                append("\n\n")
+                append(stringResource(R.string.update_failed, it))
+            }
         }
         TvDialog(
             title = stringResource(R.string.update_dialog_title),
             message = message,
             onDismiss = updateViewModel::dismissUpdate,
             actions = listOf(
-                DialogAction(stringResource(R.string.update_dialog_install), isPrimary = true, onClick = ::startLauncherUpdate),
+                DialogAction(stringResource(R.string.update_dialog_install), isPrimary = true, onClick = updateViewModel::startUpdate),
                 DialogAction(stringResource(R.string.update_dialog_later), onClick = updateViewModel::dismissUpdate)
             )
         )
     }
 
     private fun observeEvents() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                updateViewModel.events.collect { event ->
+                    when (event) {
+                        is UpdateEvent.Install -> installApk(event.apk)
+                    }
+                }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
@@ -179,6 +210,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (awaitingInstallPermission) {
+            awaitingInstallPermission = false
+            if (packageManager.canRequestPackageInstalls()) updateViewModel.startUpdate()
+        }
         viewModel.checkAuthStatus()
         viewModel.refreshState()
         viewModel.refreshContinueWatching()
@@ -217,20 +252,45 @@ class MainActivity : AppCompatActivity() {
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
-    private fun startLauncherUpdate() {
-        val launchIntent = packageManager.getLaunchIntentForPackage(LAUNCHER_PACKAGE)
-        if (launchIntent == null) {
-            updateViewModel.dismissUpdate()
-            Toast.makeText(
-                this,
-                getString(R.string.update_launcher_missing, BuildConfig.BACKEND_URL.trimEnd('/')),
-                Toast.LENGTH_LONG
-            ).show()
+    private fun installApk(apk: File) {
+        if (packageManager.getPackageArchiveInfo(apk.path, 0) == null) {
+            updateViewModel.onInstallFailed(getString(R.string.update_corrupt))
             return
         }
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        startActivity(launchIntent)
-        finishAffinity()
+        if (!packageManager.canRequestPackageInstalls()) {
+            openUnknownSourcesSettings()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            updateViewModel.onInstallFailed(e.localizedMessage ?: getString(R.string.update_install_error))
+        }
+    }
+
+    private fun openUnknownSourcesSettings() {
+        val opened = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_SECURITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        ).any { intent ->
+            try {
+                startActivity(intent)
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        }
+        if (!opened) {
+            updateViewModel.onInstallFailed(getString(R.string.update_permission_missing))
+            return
+        }
+        awaitingInstallPermission = true
+        Toast.makeText(this, R.string.update_permission_hint, Toast.LENGTH_LONG).show()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -290,9 +350,5 @@ class MainActivity : AppCompatActivity() {
             mediaPlayer = null
         } catch (_: Exception) {
         }
-    }
-
-    companion object {
-        private const val LAUNCHER_PACKAGE = "com.shadow.firetv.installer"
     }
 }

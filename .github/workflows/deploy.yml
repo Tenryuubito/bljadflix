@@ -77,8 +77,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: >
           ./gradlew --no-daemon
-          :app:testDebugUnitTest :installer:testDebugUnitTest
-          :app:assembleRelease :installer:assembleRelease
+          :app:testDebugUnitTest
+          :app:assembleRelease
           -PbackendUrl="$BACKEND_URL"
           -PversionCode="$VERSION_CODE"
           -PversionName="$VERSION_NAME"
@@ -89,7 +89,6 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/bljadflix-main.apk
-          cp installer/build/outputs/apk/release/installer-release.apk dist/bljadflix-launcher.apk
           python3 - <<'PY'
           import json, os
           code = int(os.environ["VERSION_CODE"])
@@ -97,8 +96,8 @@ jobs:
           changelog = (os.environ.get("CHANGELOG") or "").strip().splitlines()
           info = {
               "launcher": {
-                  "versionCode": code,
-                  "versionName": name,
+                  "versionCode": 0,
+                  "versionName": "-",
                   "packageName": "com.shadow.firetv.installer",
                   "downloadUrl": "/app/download/launcher",
               },

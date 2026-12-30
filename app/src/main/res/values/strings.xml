@@ -91,5 +91,10 @@
     <string name="update_dialog_message">Bljadflix v%1$s ist verfügbar (installiert: v%2$s).</string>
     <string name="update_dialog_install">Jetzt aktualisieren</string>
     <string name="update_dialog_later">Später</string>
-    <string name="update_launcher_missing">Bljadflix Installer fehlt. Bitte über %1$s/install installieren.</string>
+    <string name="update_downloading">Bljadflix v%1$s wird heruntergeladen … %2$d %%</string>
+    <string name="update_failed">Update fehlgeschlagen: %1$s</string>
+    <string name="update_corrupt">Die heruntergeladene Datei ist beschädigt. Bitte erneut versuchen.</string>
+    <string name="update_install_error">Installation konnte nicht gestartet werden.</string>
+    <string name="update_permission_hint">Bitte „Apps unbekannter Herkunft“ für Bljadflix erlauben und danach zurückkehren.</string>
+    <string name="update_permission_missing">Einstellungen für „Apps unbekannter Herkunft“ nicht gefunden.</string>
 </resources>

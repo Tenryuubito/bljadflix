@@ -576,8 +576,8 @@ def get_app_version():
 
     return {
         "launcher": {
-            "versionCode": 1,
-            "versionName": "1.0.0",
+            "versionCode": 0,
+            "versionName": "-",
             "packageName": "com.shadow.firetv.installer",
             "downloadUrl": "/app/download/launcher"
         },
@@ -615,28 +615,7 @@ def download_main_app():
 
 @app.get("/install", response_class=RedirectResponse)
 def install_redirect():
-    return RedirectResponse(url="/app/download/launcher")
-
-
-@app.get("/app/download/launcher")
-def download_launcher_app():
-    updates_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "updates")
-    apk_path = os.path.join(updates_dir, "bljadflix-launcher.apk")
-    
-    if not os.path.exists(apk_path):
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        fallback_apk = os.path.join(project_root, "installer", "build", "outputs", "apk", "debug", "installer-debug.apk")
-        if os.path.exists(fallback_apk):
-            apk_path = fallback_apk
-
-    if not os.path.exists(apk_path):
-        raise HTTPException(status_code=404, detail="Launcher APK file nicht auf dem Server gefunden.")
-        
-    return FileResponse(
-        path=apk_path,
-        media_type="application/vnd.android.package-archive",
-        filename="bljadflix-launcher.apk"
-    )
+    return RedirectResponse(url="/app/download/main")
 
 
 app.include_router(admin_router)

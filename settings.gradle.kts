@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Bljadflix"
-include(":app", ":installer")
+include(":app")

@@ -13,12 +13,15 @@ import com.shadow.firetv.core.model.SyncStatusResponse
 import com.shadow.firetv.core.model.TriggerIndexResponse
 import com.shadow.firetv.core.model.WatchlistRequest
 import com.shadow.firetv.core.model.WatchlistStatus
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
+import retrofit2.http.Url
 
 interface MovieApi {
     @POST("auth/login")
@@ -117,4 +120,8 @@ interface MovieApi {
 
     @GET("app/version")
     suspend fun getAppVersion(): AppVersionResponse
+
+    @Streaming
+    @GET
+    suspend fun downloadFile(@Url url: String): ResponseBody
 }

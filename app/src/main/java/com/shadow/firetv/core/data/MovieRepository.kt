@@ -12,6 +12,7 @@ import com.shadow.firetv.core.model.SyncStatusResponse
 import com.shadow.firetv.core.model.TriggerIndexResponse
 import com.shadow.firetv.core.model.WatchlistRequest
 import com.shadow.firetv.core.model.WatchlistStatus
+import java.io.File
 
 interface MovieRepository {
     suspend fun login(
@@ -41,4 +42,5 @@ interface MovieRepository {
     suspend fun getSyncStatus(): Result<SyncStatusResponse>
     suspend fun triggerIndex(source: String? = null): Result<TriggerIndexResponse>
     suspend fun getAppVersion(): Result<AppVersionResponse>
+    suspend fun downloadFile(url: String, target: File, onProgress: (Int) -> Unit): Result<File>
 }

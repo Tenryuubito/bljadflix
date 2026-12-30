@@ -7,7 +7,6 @@ Bljadflix: Streaming-Client für Amazon Fire TV mit eigenem Python-Backend, das 
 | Pfad | Inhalt |
 |---|---|
 | `app/` | Fire-TV-App (`com.shadow.firetv`), Kotlin, Jetpack Compose for TV |
-| `installer/` | Launcher/Updater-App (`com.shadow.firetv.installer`), vergleicht die installierte Version mit `/app/version`, lädt die Haupt-App-APK und installiert sie. Kein Login. |
 | `backend/` | FastAPI-Server, SQLite, Scraper/Indexer, Admin-Dashboard |
 | `backend/Dockerfile`, `docker-compose.yml` | Container-Image des Backends und Stack-Definition für den Mittwald-Container-Stack |
 | `start_backend.bat` | Backend lokal unter Windows starten |
@@ -18,7 +17,6 @@ Entwickelt wird unter Windows (Android Studio, JDK 17). `gradle.properties` setz
 
 ```bat
 gradlew.bat :app:assembleDebug
-gradlew.bat :installer:assembleDebug
 gradlew.bat :app:testDebugUnitTest
 gradlew.bat :app:testDebugUnitTest --tests "com.shadow.firetv.MainViewModelTest"
 gradlew.bat :app:assembleDebug -PbackendUrl=http://10.0.0.5:8000/
@@ -51,14 +49,14 @@ Im Container liegen Datenbanken, `image_cache/` und `config.json` im Volume `/da
 `.github/workflows/deploy.yml` läuft bei jedem Push auf `main` und lässt sich auch manuell starten:
 
 1. `backend-tests`: Backend-Unit-Tests.
-2. `android-build`: Android-Unit-Tests, danach signierte Release-APKs von App und Installer. Die Backend-Adresse kommt aus der Repository-Variable `BACKEND_URL`, `versionCode` ist die GitHub-Run-Nummer, `versionName` lautet `1.0.<run>`. Der Job schreibt außerdem `version.json`.
+2. `android-build`: Android-Unit-Tests, danach die signierte Release-APK der App. Die Backend-Adresse kommt aus der Repository-Variable `BACKEND_URL`, `versionCode` ist die GitHub-Run-Nummer, `versionName` lautet `1.0.<run>`. Der Job schreibt außerdem `version.json`.
 3. `deploy` (nur wenn 1 und 2 grün sind): legt APKs und `version.json` nach `backend/updates/`, baut daraus das Image `ghcr.io/<repo>:<run>` (Backend und passende APKs immer im selben Stand), lädt es in die GitHub Container Registry und aktualisiert mit `mw stack deploy` (Mittwald-CLI) den Container-Stack aus `docker-compose.yml`. Danach wartet der Job, bis `<BACKEND_URL>/app/version` die neue `versionCode` meldet. Das Volume `/data` mit Datenbanken und `config.json` bleibt dabei erhalten.
 
 Benötigte Secrets: `MITTWALD_API_TOKEN`, `SIGNING_KEYSTORE_BASE64`, `SIGNING_KEYSTORE_PASSWORD`, `SIGNING_KEY_ALIAS` und `SIGNING_KEY_PASSWORD`. Variablen: `BACKEND_URL` (öffentliche HTTPS-Adresse mit abschließendem `/`) und `MITTWALD_STACK_ID`. Mittwald braucht Lesezugriff auf das Image in `ghcr.io` (Registry im Projekt hinterlegen oder Paket öffentlich machen). Lokal gebaute Release-APKs werden nur signiert, wenn `SIGNING_KEYSTORE_PATH` gesetzt ist. Den Keystore niemals wechseln, sonst lassen sich installierte Apps nicht mehr aktualisieren.
 
-Erstinstallation auf einem Fire TV: In der App „Downloader“ `<BACKEND_URL>install` öffnen. Das leitet auf die Installer-APK weiter.
+Erstinstallation auf einem Fire TV: In der App „Downloader“ `<BACKEND_URL>install` öffnen. Das leitet auf die App-APK weiter.
 
-Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app/version` ab (`feature/update/UpdateViewModel`). Ist `mainApp.versionCode` höher als der eigene, erscheint nach dem Splash ein Dialog. „Jetzt aktualisieren“ startet den Installer und beendet die App. Der Installer arbeitet beim Start automatisch (`AutoMode.FULL`): Ist `launcher.versionCode` höher als der eigene, lädt und installiert er zuerst sich selbst, danach die Haupt-App. Ist alles aktuell, startet er die Haupt-App und beendet sich. Nach der Rückkehr aus dem System-Installationsdialog prüft er erneut (`AutoMode.LAUNCH_ONLY`), damit ein abgebrochenes Update keine Endlosschleife erzeugt. Nach dem eigenen Update startet `SelfUpdateReceiver` (`MY_PACKAGE_REPLACED`) den Installer neu. Unter Fire OS 8 (Android 11) kann das System diesen Start aus dem Hintergrund blockieren. Dann bleibt „Öffnen“ im Installationsdialog. Die Haupt-App startet er über `getLeanbackLaunchIntentForPackage`, weil sie nur `LEANBACK_LAUNCHER` deklariert. Die Bestätigung im Android-Installationsdialog lässt sich bei Sideload-Apps nicht umgehen. Der Installer braucht die Freigabe „Apps unbekannter Herkunft“. Fehlt sie, öffnet er die passende Einstellungsseite und installiert nach der Rückkehr automatisch weiter.
+Update-Ablauf: Die App aktualisiert sich selbst, einen separaten Installer gibt es nicht mehr. Sie fragt bei jedem `onResume` von `MainActivity` `/app/version` ab (`feature/update/UpdateViewModel`). Ist `mainApp.versionCode` höher als der eigene, erscheint nach dem Splash ein Dialog. „Jetzt aktualisieren“ lädt `mainApp.downloadUrl` (relativ zur Backend-Adresse) nach `cacheDir/updates/` und öffnet über den `FileProvider` den Android-Installationsdialog. Dessen Bestätigung lässt sich bei Sideload-Apps nicht umgehen. Nach der Installation startet `UpdateReceiver` (`MY_PACKAGE_REPLACED`) die App neu. Ab Android 10 (Fire OS 8) kann das System diesen Start aus dem Hintergrund blockieren, dann muss die App von Hand geöffnet werden. Ein abgebrochener Dialog lässt das Update-Angebot stehen, ein erneuter Versuch nutzt die bereits geladene APK. Die App braucht die Freigabe „Apps unbekannter Herkunft“. Fehlt sie, öffnet sie die passende Einstellungsseite und installiert nach der Rückkehr automatisch weiter. `version.json` enthält weiterhin einen `launcher`-Eintrag mit `versionCode` 0, weil ältere Geräte das Update noch über den früheren Installer (`com.shadow.firetv.installer`) beziehen und dieser ohne den Eintrag abbricht.
 
 ## Android-App
 
@@ -88,7 +86,7 @@ Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app
 - Admin-Dashboard: `/dashboard` liefert das HTML aus `dashboard_view.py` (Tailwind, Chart.js, Vanilla JS). Die Anmeldung erfolgt mit `admin_password` über `POST /admin/api/login`, das ein Token zurückgibt (12 h gültig, nur im Speicher, nach 5 Fehlversuchen 15 min Sperre pro IP). Das Dashboard speichert es in `sessionStorage` und schickt es als `X-Admin-Token` mit. Alle `/admin/*`-Routen außer Login, Logout und Dashboard-Seite hängen an `admin_router` mit `Depends(require_admin)`. `/admin/trigger-index` akzeptiert auch ein normales Nutzer-Token, weil die TV-App den Indexer startet. Neue Admin-Routen gehören an `admin_router`, nicht an `app`.
 - Datenbank-Explorer: Tabellennamen werden gegen `sqlite_master` geprüft und Bezeichner mit `_quote_identifier` maskiert. Niemals Namen ungeprüft in SQL einsetzen.
 - Cover (öffentlich, ohne Login): `/cover/{source}/{content_id}` schlägt die `cover_url` in der Datenbank nach (keine frei wählbaren URLs), lädt das Bild, verkleinert es mit Pillow auf 300 px Breite und legt es in `image_cache/` im Datenbank-Verzeichnis ab. Der Ordner ist gitignored und nicht im Image.
-- App-Verteilung (öffentlich, ohne Login): `/app/version` liest `backend/updates/version.json` (im Image enthalten). `/app/download/main` und `/app/download/launcher` liefern die APKs aus `backend/updates/` und fallen sonst auf die Debug-Build-Ausgaben zurück.
+- App-Verteilung (öffentlich, ohne Login): `/app/version` liest `backend/updates/version.json` (im Image enthalten). `/app/download/main` liefert die APK aus `backend/updates/` und fällt sonst auf die Debug-Build-Ausgabe zurück. `/install` leitet dorthin weiter.
 
 ## Tests
 
@@ -100,5 +98,5 @@ Update-Ablauf: Die Haupt-App fragt bei jedem `onResume` von `MainActivity` `/app
 - Keine Kommentare im Code.
 - Neue Ressourcen nur anlegen, wenn sie auch referenziert werden. Ungenutzte Strings, Farben und Layouts wurden entfernt.
 - Datenbankdateien (`*.db`) und `config.json` niemals committen.
-- Die Backend-Adresse für App und Installer kommt aus `BuildConfig.BACKEND_URL`. Der Standardwert steht in `app/build.gradle.kts` und `installer/build.gradle.kts`, überschreiben lässt er sich mit `-PbackendUrl=...`.
+- Die Backend-Adresse der App kommt aus `BuildConfig.BACKEND_URL`. Der Standardwert steht in `app/build.gradle.kts`, überschreiben lässt er sich mit `-PbackendUrl=...`.
 - `.cursorrules` und `FIRE_TV_RULES.md` enthalten die Fire-TV-Regeln (D-Pad-Fokus, keine GMS-Abhängigkeiten, Overscan-Ränder, Schriftgrößen) und gelten zusätzlich zu dieser Datei.
