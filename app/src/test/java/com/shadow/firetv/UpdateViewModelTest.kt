@@ -72,6 +72,20 @@ class UpdateViewModelTest {
     }
 
     @Test
+    fun `forced check offers a previously dismissed version again`() {
+        serverVersion(12)
+        val viewModel = viewModel()
+        viewModel.checkForUpdate()
+        viewModel.dismissUpdate()
+
+        viewModel.checkForUpdate()
+        assertEquals(null, viewModel.uiState.value.available)
+
+        viewModel.checkForUpdate(force = true)
+        assertEquals(12, viewModel.uiState.value.available?.versionCode)
+    }
+
+    @Test
     fun `dismissed version is not offered again but a newer one is`() {
         serverVersion(12)
         val viewModel = viewModel()

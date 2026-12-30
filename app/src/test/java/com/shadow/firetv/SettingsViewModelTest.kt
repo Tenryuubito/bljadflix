@@ -3,6 +3,8 @@ package com.shadow.firetv
 import app.cash.turbine.test
 import com.shadow.firetv.core.auth.AuthManager
 import com.shadow.firetv.core.data.MovieRepository
+import com.shadow.firetv.core.model.AppVersionResponse
+import com.shadow.firetv.core.model.MainAppVersion
 import com.shadow.firetv.core.model.TriggerIndexResponse
 import com.shadow.firetv.core.model.UserSession
 import com.shadow.firetv.core.source.SourceManager
@@ -48,7 +50,35 @@ class SettingsViewModelTest {
             )
         )
 
-        viewModel = SettingsViewModel(authManager, sourceManager, appSettings, repository)
+        viewModel = SettingsViewModel(authManager, sourceManager, appSettings, repository, installedVersionCode = 10)
+    }
+
+    private fun serverVersion(code: Int) {
+        coEvery { repository.getAppVersion() } returns Result.success(
+            AppVersionResponse(MainAppVersion(versionCode = code, versionName = "1.0.$code"))
+        )
+    }
+
+    @Test
+    fun `checkForUpdates emits UpdateAvailable when server has newer version`() = runTest {
+        serverVersion(11)
+
+        viewModel.events.test {
+            viewModel.checkForUpdates()
+            assertEquals(SettingsEvent.UpdateAvailable, awaitItem())
+        }
+        assertFalse(viewModel.uiState.value.isCheckingUpdate)
+    }
+
+    @Test
+    fun `checkForUpdates reports up to date version`() = runTest {
+        serverVersion(10)
+
+        viewModel.events.test {
+            viewModel.checkForUpdates()
+            val event = awaitItem()
+            assertTrue(event is SettingsEvent.ShowToast && event.message.startsWith("Bljadflix ist aktuell"))
+        }
     }
 
     @Test

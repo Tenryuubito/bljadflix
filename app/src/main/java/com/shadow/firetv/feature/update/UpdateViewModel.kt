@@ -47,7 +47,8 @@ class UpdateViewModel(
     private var isChecking = false
     private var downloadJob: Job? = null
 
-    fun checkForUpdate() {
+    fun checkForUpdate(force: Boolean = false) {
+        if (force) dismissedVersionCode = installedVersionCode
         if (isChecking || _uiState.value.isDownloading) return
         isChecking = true
         viewModelScope.launch {

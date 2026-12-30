@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.bumptech.glide.Glide
 import com.shadow.firetv.core.ui.theme.BljadflixTheme
+import com.shadow.firetv.MainActivity
 import com.shadow.firetv.feature.auth.LoginActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class SettingsActivity : AppCompatActivity() {
             onTriggerIndexer = viewModel::triggerIndexer,
             onSync = viewModel::syncUserContent,
             onClearCache = ::clearAppCache,
+            onCheckUpdate = viewModel::checkForUpdates,
             onLogout = viewModel::logout
         )
 
@@ -47,6 +49,14 @@ class SettingsActivity : AppCompatActivity() {
                 viewModel.events.collect { event ->
                     when (event) {
                         is SettingsEvent.ShowToast -> Toast.makeText(this@SettingsActivity, event.message, Toast.LENGTH_SHORT).show()
+                        is SettingsEvent.UpdateAvailable -> {
+                            val intent = Intent(this@SettingsActivity, MainActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                putExtra(MainActivity.EXTRA_CHECK_UPDATE, true)
+                            }
+                            startActivity(intent)
+                            finish()
+                        }
                         is SettingsEvent.NavigateToLogin -> {
                             val intent = Intent(this@SettingsActivity, LoginActivity::class.java).apply {
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

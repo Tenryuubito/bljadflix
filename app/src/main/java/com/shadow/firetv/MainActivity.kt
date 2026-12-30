@@ -208,6 +208,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_CHECK_UPDATE, false)) {
+            intent.removeExtra(EXTRA_CHECK_UPDATE)
+            updateViewModel.checkForUpdate(force = true)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (awaitingInstallPermission) {
@@ -350,5 +359,9 @@ class MainActivity : AppCompatActivity() {
             mediaPlayer = null
         } catch (_: Exception) {
         }
+    }
+
+    companion object {
+        const val EXTRA_CHECK_UPDATE = "CHECK_UPDATE"
     }
 }

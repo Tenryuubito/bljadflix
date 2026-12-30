@@ -3,6 +3,7 @@ package com.shadow.firetv.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.shadow.firetv.BuildConfig
 import com.shadow.firetv.core.auth.AuthManager
 import com.shadow.firetv.core.data.MovieRepository
 import com.shadow.firetv.core.data.MovieRepositoryImpl
@@ -29,19 +30,22 @@ data class SettingsUiState(
     val isSyncing: Boolean = false,
     val syncStatusMessage: String? = null,
     val isIndexing: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
     val indexingStatusMessage: String? = null
 )
 
 sealed interface SettingsEvent {
     data class ShowToast(val message: String) : SettingsEvent
     object NavigateToLogin : SettingsEvent
+    object UpdateAvailable : SettingsEvent
 }
 
 class SettingsViewModel(
     private val authManager: AuthManager = AuthManager.getInstance(),
     private val sourceManager: SourceManager = SourceManager.getInstance(),
     private val appSettings: AppSettings = AppSettings.getInstance(),
-    private val repository: MovieRepository = MovieRepositoryImpl(RetrofitClient.instance)
+    private val repository: MovieRepository = MovieRepositoryImpl(RetrofitClient.instance),
+    private val installedVersionCode: Int = BuildConfig.VERSION_CODE
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -58,7 +62,7 @@ class SettingsViewModel(
         val session = authManager.getSession()
         val currentSource = sourceManager.getSelectedSource()
         val version = try {
-            "v${com.shadow.firetv.BuildConfig.VERSION_NAME}"
+            "v${BuildConfig.VERSION_NAME}"
         } catch (_: Exception) {
             "v1.0"
         }
@@ -120,6 +124,25 @@ class SettingsViewModel(
                     _uiState.update { it.copy(isIndexing = false, indexingStatusMessage = "Fehler beim Starten des Indexers") }
                     _events.emit(SettingsEvent.ShowToast(error.message ?: "Indexer-Start fehlgeschlagen"))
                 }
+        }
+    }
+
+    fun checkForUpdates() {
+        if (_uiState.value.isCheckingUpdate) return
+        _uiState.update { it.copy(isCheckingUpdate = true) }
+        viewModelScope.launch {
+            repository.getAppVersion()
+                .onSuccess { info ->
+                    if (info.mainApp.versionCode > installedVersionCode) {
+                        _events.emit(SettingsEvent.UpdateAvailable)
+                    } else {
+                        _events.emit(SettingsEvent.ShowToast("Bljadflix ist aktuell (${_uiState.value.appVersion})"))
+                    }
+                }
+                .onFailure { error ->
+                    _events.emit(SettingsEvent.ShowToast("Update-Prüfung fehlgeschlagen: ${error.message ?: "Unbekannter Fehler"}"))
+                }
+            _uiState.update { it.copy(isCheckingUpdate = false) }
         }
     }
 

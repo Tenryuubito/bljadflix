@@ -49,6 +49,7 @@ data class SettingsActions(
     val onTriggerIndexer: () -> Unit,
     val onSync: () -> Unit,
     val onClearCache: () -> Unit,
+    val onCheckUpdate: () -> Unit,
     val onLogout: () -> Unit
 )
 
@@ -131,6 +132,14 @@ fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
                         InfoItem(stringResource(R.string.settings_user_id), if (state.userId != -1) "#${state.userId}" else "-", Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(8.dp))
+                    TvActionButton(
+                        text = stringResource(R.string.btn_check_update),
+                        onClick = actions.onCheckUpdate,
+                        enabled = !state.isCheckingUpdate,
+                        icon = painterResource(R.drawable.ic_sync),
+                        modifier = Modifier.fillMaxWidth(),
+                        trailing = busyIndicator(state.isCheckingUpdate)
+                    )
                     TvActionButton(
                         text = stringResource(R.string.btn_logout),
                         onClick = actions.onLogout,

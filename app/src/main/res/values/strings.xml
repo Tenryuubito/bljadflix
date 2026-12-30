@@ -38,6 +38,7 @@
     <string name="btn_sync_data">Inhalte synchronisieren</string>
     <string name="btn_clear_cache">Cache leeren</string>
     <string name="btn_logout">Abmelden</string>
+    <string name="btn_check_update">Auf Updates prüfen</string>
     <string name="settings_source_label">Streaming-Quelle</string>
     <string name="settings_section_playback">Inhalte &amp; Wiedergabe</string>
     <string name="settings_section_account">Konto &amp; App</string>
