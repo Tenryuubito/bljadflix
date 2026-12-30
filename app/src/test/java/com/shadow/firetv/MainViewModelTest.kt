@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.shadow.firetv.core.auth.AuthManager
 import com.shadow.firetv.core.data.MovieRepository
 import com.shadow.firetv.core.model.AuthStatusResponse
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Movie
 import com.shadow.firetv.core.model.SyncStatusResponse
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
@@ -45,7 +47,7 @@ class MainViewModelTest {
         coEvery { repository.getSyncStatus() } returns Result.success(SyncStatusResponse(is_syncing = false))
         coEvery { repository.getContinueWatching() } returns Result.success(emptyList())
 
-        viewModel = MainViewModel(repository, authManager = authManager)
+        viewModel = MainViewModel(repository, authManager = authManager, today = { TODAY })
     }
 
     @Test
@@ -54,7 +56,7 @@ class MainViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(state.isInitializing)
         assertEquals(100, state.initProgressPercent)
-        val expectedSidebar = listOf("📺 Weiterschauen", "⭐ Meine Watchlist", "🎬 Alle Serien", "Action", "Comedy")
+        val expectedSidebar = listOf("📺 Weiterschauen", "⭐ Meine Watchlist", "📅 Wochenplan", "🎬 Alle Serien", "Action", "Comedy")
         assertEquals(expectedSidebar, state.sidebarItems)
         assertEquals(MainMode.CONTINUE_WATCHING, state.mode)
     }
@@ -65,7 +67,7 @@ class MainViewModelTest {
         coEvery { repository.getMoviesByGenre("Action", 1, 20) } returns Result.success(movies)
 
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
+        viewModel.selectSidebarIndex(4)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -86,9 +88,9 @@ class MainViewModelTest {
         coEvery { repository.getMoviesByGenre("Comedy", 1, 20) } returns Result.success(comedyMovies)
 
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
-        testScheduler.advanceTimeBy(300)
         viewModel.selectSidebarIndex(4)
+        testScheduler.advanceTimeBy(300)
+        viewModel.selectSidebarIndex(5)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -103,7 +105,7 @@ class MainViewModelTest {
         coEvery { repository.getMoviesByGenre("Action", 1, 20) } returns Result.success(movies)
 
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
+        viewModel.selectSidebarIndex(4)
         advanceUntilIdle()
         viewModel.loadContentBottom()
         advanceUntilIdle()
@@ -158,7 +160,7 @@ class MainViewModelTest {
         assertEquals(listOf(before), viewModel.uiState.value.continueWatchingItems)
 
         coEvery { repository.getContinueWatching() } returns Result.success(listOf(after))
-        viewModel.refreshContinueWatching()
+        viewModel.refreshOnResume()
         advanceUntilIdle()
 
         assertEquals(listOf(after), viewModel.uiState.value.continueWatchingItems)
@@ -271,7 +273,7 @@ class MainViewModelTest {
         )
 
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
+        viewModel.selectSidebarIndex(4)
         advanceUntilIdle()
 
         val failed = viewModel.uiState.value
@@ -294,14 +296,84 @@ class MainViewModelTest {
         coEvery { repository.getMoviesByGenre("Comedy", 1, 20) } returns Result.success(comedyMovies)
 
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
-        advanceUntilIdle()
         viewModel.selectSidebarIndex(4)
         advanceUntilIdle()
-        viewModel.selectSidebarIndex(3)
+        viewModel.selectSidebarIndex(5)
+        advanceUntilIdle()
+        viewModel.selectSidebarIndex(4)
 
         assertEquals(actionMovies, viewModel.uiState.value.movies)
         assertFalse(viewModel.uiState.value.isLoading)
         coVerify(exactly = 1) { repository.getMoviesByGenre("Action", 1, 20) }
+    }
+
+    private fun entry(date: String, title: String, watchlisted: Boolean = false, contentId: Int? = 1) =
+        CalendarEntry(date, "15:00", title, 1, 2, listOf("Deutsch"), false, "aniworld", contentId, "c.jpg", watchlisted)
+
+    @Test
+    fun `schedule shows today and filters by day and watchlist`() = runTest {
+        coEvery { repository.getCalendar() } returns Result.success(
+            listOf(entry("2026-12-30", "Heute A"), entry("2026-12-30", "Heute B", watchlisted = true), entry("2027-01-02", "Später"))
+        )
+
+        advanceUntilIdle()
+        viewModel.selectSidebarIndex(2)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(MainMode.SCHEDULE, state.mode)
+        assertEquals(TODAY, state.selectedScheduleDay)
+        assertEquals(TODAY.minusDays(2), state.scheduleDays.first())
+        assertEquals(TODAY.plusDays(6), state.scheduleDays.last())
+        assertEquals(listOf("Heute A", "Heute B"), state.visibleScheduleEntries.map { it.title })
+
+        viewModel.toggleScheduleWatchlistOnly()
+        assertEquals(listOf("Heute B"), viewModel.uiState.value.visibleScheduleEntries.map { it.title })
+
+        viewModel.toggleScheduleWatchlistOnly()
+        viewModel.selectScheduleDay(LocalDate.parse("2027-01-02"))
+        assertEquals(listOf("Später"), viewModel.uiState.value.visibleScheduleEntries.map { it.title })
+    }
+
+    @Test
+    fun `schedule entry without content id shows hint instead of opening`() = runTest {
+        advanceUntilIdle()
+        var opened: Movie? = null
+        viewModel.events.test {
+            viewModel.openScheduleEntry(entry("2026-12-30", "Neu", contentId = null)) { opened = it }
+            assertTrue((awaitItem() as MainEvent.ShowToast).message.contains("Neu"))
+        }
+        viewModel.openScheduleEntry(entry("2026-12-30", "Bekannt", contentId = 9)) { opened = it }
+        assertEquals(9, opened?.id)
+        assertEquals("aniworld", opened?.source)
+    }
+
+    @Test
+    fun `resuming in schedule reloads watchlist markers`() = runTest {
+        coEvery { repository.getCalendar() } returnsMany listOf(
+            Result.success(listOf(entry("2026-12-30", "A"))),
+            Result.success(listOf(entry("2026-12-30", "A", watchlisted = true)))
+        )
+        advanceUntilIdle()
+        viewModel.selectSidebarIndex(2)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.visibleScheduleEntries.single().is_watchlisted)
+
+        viewModel.refreshOnResume()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.visibleScheduleEntries.single().is_watchlisted)
+    }
+
+    @Test
+    fun `empty schedule shows source hint`() = runTest {
+        coEvery { repository.getCalendar() } returns Result.success(emptyList())
+        advanceUntilIdle()
+        viewModel.selectSidebarIndex(2)
+        advanceUntilIdle()
+        assertEquals("Für diese Quelle gibt es keinen Wochenplan", viewModel.uiState.value.errorMessage)
+    }
+
+    companion object {
+        private val TODAY: LocalDate = LocalDate.parse("2026-12-30")
     }
 }

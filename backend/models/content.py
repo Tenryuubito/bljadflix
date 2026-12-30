@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import List, Optional
 
 class MovieResponse(BaseModel):
     id: int
@@ -9,6 +9,19 @@ class MovieResponse(BaseModel):
     source_page_url: str
     genre: str = ""
     source: Optional[str] = None
+
+class CalendarEntry(BaseModel):
+    date: str
+    time: str
+    title: str
+    season: int
+    episode: int
+    languages: List[str] = []
+    released: bool
+    source: str
+    content_id: Optional[int] = None
+    cover_url: Optional[str] = None
+    is_watchlisted: bool = False
 
 class StreamResponse(BaseModel):
     stream_url: str

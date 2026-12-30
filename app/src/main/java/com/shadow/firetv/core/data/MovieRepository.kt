@@ -2,6 +2,7 @@ package com.shadow.firetv.core.data
 
 import com.shadow.firetv.core.model.AppVersionResponse
 import com.shadow.firetv.core.model.AuthStatusResponse
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Episode
 import com.shadow.firetv.core.model.LoginResponse
@@ -34,6 +35,7 @@ interface MovieRepository {
     suspend fun reindexSeries(contentId: Int, source: String? = null): Result<TriggerIndexResponse>
     suspend fun updateProgress(request: ProgressRequest): Result<Unit>
     suspend fun getContinueWatching(): Result<List<ContinueWatchingItem>>
+    suspend fun getCalendar(): Result<List<CalendarEntry>>
     suspend fun hideContinueWatching(contentId: Int, source: String? = null): Result<Unit>
     suspend fun getWatchlist(page: Int = 1, limit: Int = 20): Result<List<Movie>>
     suspend fun getWatchlistStatus(contentId: Int, source: String? = null): Result<WatchlistStatus>

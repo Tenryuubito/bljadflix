@@ -10,12 +10,13 @@ from typing import Optional, List
 from config import Config
 from database import DatabaseManager
 from models.auth import LoginRequest, LoginResponse, AuthStatusResponse, CreateUserRequest, UpdateUserRequest, UserDto
-from models.content import MovieResponse, StreamResponse, ProgressRequest, WatchlistRequest, ContinueWatchingResponse
+from models.content import MovieResponse, StreamResponse, ProgressRequest, WatchlistRequest, ContinueWatchingResponse, CalendarEntry
 from services.auth_service import AuthService
 from services.content_service import ContentService
 from services.stream_service import StreamService
 from services.image_service import ImageService
 from services.indexer_service import IndexerService
+from services.calendar_service import CalendarService
 from services.scheduler_service import SchedulerService
 from services.admin_service import AdminService
 from services.admin_auth_service import AdminAuthService, MAX_FAILED_ATTEMPTS
@@ -32,6 +33,7 @@ stream_service = StreamService(db, config)
 image_service = ImageService(db, config)
 indexer_service = IndexerService(db, config)
 scheduler_service = SchedulerService(indexer_service, config)
+calendar_service = CalendarService(db, indexer_service)
 admin_service = AdminService(db)
 admin_auth_service = AdminAuthService(config)
 
@@ -297,6 +299,17 @@ def get_watchlist(
 ):
     user_id = user["user_id"]
     return content_service.get_watchlist(user_id=user_id, source=source, page=page, limit=limit)
+
+
+@app.get("/calendar", response_model=List[CalendarEntry])
+def get_calendar(
+    source: Optional[str] = Query("aniworld"),
+    user: dict = Depends(get_current_user)
+):
+    try:
+        return calendar_service.get_calendar(user_id=user["user_id"], source=source)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Wochenplan konnte nicht geladen werden: {e}")
 
 
 @app.get("/cover/{source}/{content_id}")

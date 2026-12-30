@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -66,12 +67,14 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.SelectableSurfaceDefaults
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.shadow.firetv.R
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Movie
 import com.shadow.firetv.core.ui.components.CoverImage
@@ -84,6 +87,9 @@ import com.shadow.firetv.core.ui.components.isTouchUi
 import com.shadow.firetv.core.ui.components.touchClick
 import com.shadow.firetv.core.ui.theme.BljadflixColors
 import com.shadow.firetv.core.ui.theme.ScreenBackground
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -98,6 +104,9 @@ data class MainActions(
     val onMovieClick: (Movie) -> Unit,
     val onContinueClick: (ContinueWatchingItem) -> Unit,
     val onContinueOptions: (ContinueWatchingItem) -> Unit,
+    val onScheduleDay: (LocalDate) -> Unit,
+    val onScheduleWatchlistToggle: () -> Unit,
+    val onScheduleClick: (CalendarEntry) -> Unit,
     val onLoadMore: () -> Unit,
     val onRetry: () -> Unit
 )
@@ -241,6 +250,10 @@ private fun MainBody(
             GenreChips(state, onSelect = onSelect)
             Spacer(Modifier.height(18.dp))
         }
+        if (state.mode == MainMode.SCHEDULE && state.scheduleDays.isNotEmpty()) {
+            ScheduleChips(state, actions)
+            Spacer(Modifier.height(18.dp))
+        }
         Box(Modifier.fillMaxSize()) {
             MainContent(state, layout, gridState, firstResultFocus, onExitLeft, actions)
         }
@@ -252,6 +265,7 @@ private fun ContentHeader(state: MainUiState) {
     val title = when (state.mode) {
         MainMode.CONTINUE_WATCHING -> stringResource(R.string.main_title_continue)
         MainMode.WATCHLIST -> stringResource(R.string.main_title_watchlist)
+        MainMode.SCHEDULE -> stringResource(R.string.main_title_schedule)
         MainMode.SEARCH -> stringResource(R.string.main_title_search, state.currentQuery)
         MainMode.GENRE -> if (state.currentGenre.equals("Alle", ignoreCase = true)) {
             stringResource(R.string.main_title_all)
@@ -288,6 +302,10 @@ private fun ContentHeader(state: MainUiState) {
             )
         }
     }
+    if (state.mode == MainMode.SCHEDULE && state.scheduleEntries.isNotEmpty() && !isCompactWidth()) {
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.schedule_hint), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextMuted)
+    }
     if (state.mode == MainMode.CONTINUE_WATCHING && state.continueWatchingItems.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
         Text(stringResource(if (isTouchUi()) R.string.continue_watching_hint_touch else R.string.continue_watching_hint), style = MaterialTheme.typography.bodyMedium, color = BljadflixColors.TextMuted)
@@ -303,7 +321,7 @@ private fun BoxScope.MainContent(
     onExitLeft: () -> Boolean,
     actions: MainActions
 ) {
-    val isContentEmpty = state.movies.isEmpty() && state.continueWatchingItems.isEmpty()
+    val isContentEmpty = state.movies.isEmpty() && state.continueWatchingItems.isEmpty() && state.scheduleEntries.isEmpty()
     when {
         state.errorMessage != null && isContentEmpty -> EmptyState(state.errorMessage, state.canRetry, actions.onRetry)
         state.mode == MainMode.CONTINUE_WATCHING -> {
@@ -311,6 +329,19 @@ private fun BoxScope.MainContent(
                 LoadingIndicator(Modifier.align(Alignment.Center))
             } else {
                 ContinueWatchingList(state.continueWatchingItems, layout, onExitLeft, actions)
+            }
+        }
+        state.mode == MainMode.SCHEDULE -> {
+            val entries = state.visibleScheduleEntries
+            when {
+                state.isLoading && state.scheduleEntries.isEmpty() -> LoadingIndicator(Modifier.align(Alignment.Center))
+                entries.isEmpty() -> Text(
+                    stringResource(R.string.schedule_day_empty),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = BljadflixColors.TextSecondary,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                else -> key(state.selectedScheduleDay, state.scheduleWatchlistOnly) { ScheduleGrid(entries, layout, onExitLeft, actions) }
             }
         }
         state.isLoading && state.movies.isEmpty() -> SkeletonGrid(layout)
@@ -462,7 +493,7 @@ private fun BottomNav(state: MainUiState, onSelect: (Int) -> Unit) {
                     Icon(painterResource(NAV_ICONS[index]), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        stringResource(NAV_LABELS[index]),
+                        stringResource(NAV_SHORT_LABELS[index]),
                         style = MaterialTheme.typography.labelMedium,
                         color = color,
                         maxLines = 1,
@@ -477,10 +508,12 @@ private fun BottomNav(state: MainUiState, onSelect: (Int) -> Unit) {
 private fun isNavSelected(state: MainUiState, index: Int): Boolean =
     index == state.selectedSidebarIndex || (index == ALL_SERIES_INDEX && state.selectedSidebarIndex > ALL_SERIES_INDEX)
 
-private const val BASE_SECTION_COUNT = 3
-private const val ALL_SERIES_INDEX = 2
-private val NAV_LABELS = listOf(R.string.main_title_continue, R.string.main_title_watchlist, R.string.main_title_all)
-private val NAV_ICONS = listOf(R.drawable.ic_nav_continue, R.drawable.ic_nav_watchlist, R.drawable.ic_nav_all)
+private const val BASE_SECTION_COUNT = 4
+private const val ALL_SERIES_INDEX = 3
+private val NAV_LABELS = listOf(R.string.main_title_continue, R.string.main_title_watchlist, R.string.main_title_schedule, R.string.main_title_all)
+private val NAV_SHORT_LABELS = listOf(R.string.main_title_continue, R.string.nav_watchlist_short, R.string.main_title_schedule, R.string.main_title_all)
+private val NAV_ICONS = listOf(R.drawable.ic_nav_continue, R.drawable.ic_nav_watchlist, R.drawable.ic_nav_schedule, R.drawable.ic_nav_all)
+private val SCHEDULE_DAY_FORMAT = DateTimeFormatter.ofPattern("EE dd.MM.", Locale.GERMAN)
 private val GENERIC_EPISODE_TITLE = Regex("(?i)(folge|episode)\\s*\\d+")
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -530,28 +563,200 @@ private fun GenreChips(state: MainUiState, onSelect: (Int) -> Unit) {
     ) {
         items(indices, key = { it }) { index ->
             val label = if (index == ALL_SERIES_INDEX) stringResource(R.string.genre_all) else state.sidebarItems[index]
-            val selected = index == state.selectedSidebarIndex
-            Surface(
-                selected = selected,
-                onClick = { onSelect(index) },
-                modifier = Modifier.touchClick { onSelect(index) },
-                shape = SelectableSurfaceDefaults.shape(RoundedCornerShape(50)),
-                scale = SelectableSurfaceDefaults.scale(focusedScale = 1.06f),
-                colors = SelectableSurfaceDefaults.colors(
-                    containerColor = BljadflixColors.SurfaceElevated,
-                    contentColor = BljadflixColors.TextSecondary,
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                    focusedContainerColor = BljadflixColors.TextPrimary,
-                    focusedContentColor = BljadflixColors.Background,
-                    focusedSelectedContainerColor = BljadflixColors.TextPrimary,
-                    focusedSelectedContentColor = BljadflixColors.Background
-                )
-            ) {
+            ChipSurface(selected = index == state.selectedSidebarIndex, onClick = { onSelect(index) }) {
                 Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp))
             }
         }
     }
+}
+
+@Composable
+private fun scheduleDayLabel(day: LocalDate): String {
+    val today = LocalDate.now()
+    return when (day) {
+        today.minusDays(1) -> stringResource(R.string.schedule_yesterday)
+        today -> stringResource(R.string.schedule_today)
+        today.plusDays(1) -> stringResource(R.string.schedule_tomorrow)
+        else -> day.format(SCHEDULE_DAY_FORMAT)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ScheduleChips(state: MainUiState, actions: MainActions) {
+    val selectedDay = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.scheduleDays) {
+        listState.scrollToItem(state.scheduleDays.indexOf(state.selectedScheduleDay).coerceAtLeast(0))
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.focusRestorer { selectedDay },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        item(key = "watchlist") {
+            val selected = state.scheduleWatchlistOnly
+            ChipSurface(selected = selected, onClick = actions.onScheduleWatchlistToggle) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(if (selected) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
+                        contentDescription = null,
+                        tint = if (selected) Color.Unspecified else LocalContentColor.current,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.schedule_watchlist_only), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        items(state.scheduleDays, key = { it.toString() }) { day ->
+            val count = state.scheduleEntries.count { it.date == day.toString() && (!state.scheduleWatchlistOnly || it.is_watchlisted) }
+            val selected = day == state.selectedScheduleDay
+            ChipSurface(
+                selected = selected,
+                onClick = { actions.onScheduleDay(day) },
+                modifier = if (selected) Modifier.focusRequester(selectedDay) else Modifier
+            ) {
+                Text(
+                    if (count > 0) "${scheduleDayLabel(day)} · $count" else scheduleDayLabel(day),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipSurface(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.touchClick(onClick = onClick),
+        shape = SelectableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        scale = SelectableSurfaceDefaults.scale(focusedScale = 1.06f),
+        colors = SelectableSurfaceDefaults.colors(
+            containerColor = BljadflixColors.SurfaceElevated,
+            contentColor = BljadflixColors.TextSecondary,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+            focusedContainerColor = BljadflixColors.TextPrimary,
+            focusedContentColor = BljadflixColors.Background,
+            focusedSelectedContainerColor = BljadflixColors.TextPrimary,
+            focusedSelectedContentColor = BljadflixColors.Background
+        )
+    ) {
+        content()
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ScheduleGrid(entries: List<CalendarEntry>, layout: GridLayout, onExitLeft: () -> Boolean, actions: MainActions) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(layout.posterColumns),
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRestorer(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(layout.spacing),
+        verticalArrangement = Arrangement.spacedBy(layout.spacing + 4.dp)
+    ) {
+        itemsIndexed(entries, key = { _, e -> "${e.source}:${e.title}:${e.season}:${e.episode}" }) { index, entry ->
+            ScheduleCard(
+                entry = entry,
+                onClick = { actions.onScheduleClick(entry) },
+                modifier = Modifier.onPreviewKeyEvent {
+                    index % layout.posterColumns == 0 && it.isKeyDown(Key.DirectionLeft) && onExitLeft()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleCard(entry: CalendarEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    StandardCardContainer(
+        modifier = modifier,
+        imageCard = { interactionSource ->
+            Card(
+                onClick = onClick,
+                interactionSource = interactionSource,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .touchClick(onClick = onClick),
+                shape = CardDefaults.shape(shape),
+                scale = CardDefaults.scale(focusedScale = 1.08f),
+                border = CardDefaults.border(
+                    focusedBorder = Border(BorderStroke(3.dp, BljadflixColors.TextPrimary), shape = shape)
+                ),
+                colors = CardDefaults.colors(containerColor = BljadflixColors.SurfaceElevated)
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    CoverImage(entry.cover_url, entry.source, entry.content_id ?: -1, entry.title, Modifier.fillMaxSize())
+                    Text(
+                        if (entry.released) stringResource(R.string.schedule_available) else entry.time,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (entry.released) BljadflixColors.Background else BljadflixColors.TextPrimary,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .background(
+                                if (entry.released) BljadflixColors.Success else BljadflixColors.Background.copy(alpha = 0.85f),
+                                RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                    if (entry.is_watchlisted) {
+                        Icon(
+                            painterResource(R.drawable.ic_star_filled),
+                            contentDescription = null,
+                            tint = Color.Unspecified,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .background(BljadflixColors.Background.copy(alpha = 0.85f), RoundedCornerShape(50))
+                                .padding(6.dp)
+                                .size(20.dp)
+                        )
+                    }
+                }
+            }
+        },
+        title = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+            ) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BljadflixColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    stringResource(R.string.schedule_episode, entry.season, entry.episode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BljadflixColors.TextSecondary,
+                    maxLines = 1
+                )
+                if (entry.languages.isNotEmpty()) {
+                    Text(
+                        entry.languages.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BljadflixColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

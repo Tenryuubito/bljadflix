@@ -7,6 +7,7 @@ import com.shadow.firetv.core.auth.AuthManager
 import com.shadow.firetv.core.data.MovieRepository
 import com.shadow.firetv.core.data.MovieRepositoryImpl
 import com.shadow.firetv.core.data.ProgressSync
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Movie
 import com.shadow.firetv.core.network.RetrofitClient
@@ -22,9 +23,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 enum class MainMode {
-    CONTINUE_WATCHING, WATCHLIST, GENRE, SEARCH
+    CONTINUE_WATCHING, WATCHLIST, SCHEDULE, GENRE, SEARCH
 }
 
 data class MainUiState(
@@ -36,6 +38,10 @@ data class MainUiState(
     val selectedSidebarIndex: Int = 0,
     val movies: List<Movie> = emptyList(),
     val continueWatchingItems: List<ContinueWatchingItem> = emptyList(),
+    val scheduleEntries: List<CalendarEntry> = emptyList(),
+    val scheduleDays: List<LocalDate> = emptyList(),
+    val selectedScheduleDay: LocalDate? = null,
+    val scheduleWatchlistOnly: Boolean = false,
     val isEndOfList: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -46,7 +52,13 @@ data class MainUiState(
     val initTotalSteps: Int = 1,
     val initStepDescription: String = "Starte Anwendung...",
     val initProgressPercent: Int = 0
-)
+) {
+    val visibleScheduleEntries: List<CalendarEntry>
+        get() {
+            val day = selectedScheduleDay?.toString() ?: return emptyList()
+            return scheduleEntries.filter { it.date == day && (!scheduleWatchlistOnly || it.is_watchlisted) }
+        }
+}
 
 private data class GenreCache(
     val movies: List<Movie>,
@@ -64,7 +76,8 @@ class MainViewModel(
     private val repository: MovieRepository,
     private val authManager: AuthManager = AuthManager.getInstance(),
     private val sourceManager: SourceManager = SourceManager.getInstance(),
-    private val progressSync: ProgressSync = ProgressSync.shared
+    private val progressSync: ProgressSync = ProgressSync.shared,
+    private val today: () -> LocalDate = { LocalDate.now() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState(selectedSource = sourceManager.getSelectedSource()))
@@ -155,6 +168,7 @@ class MainViewModel(
                     .onSuccess { res -> handleMovieResult(res, 1) }
                     .onFailure { error -> handleMovieError(error, 1) }
             }
+            MainMode.SCHEDULE -> loadSchedule()
             MainMode.GENRE -> {
                 repository.getMoviesByGenre(currentState.currentGenre, 1)
                     .onSuccess { res -> handleMovieResult(res, 1) }
@@ -277,6 +291,7 @@ class MainViewModel(
         when (selectedItem) {
             "📺 Weiterschauen" -> selectMode(MainMode.CONTINUE_WATCHING)
             "⭐ Meine Watchlist" -> selectMode(MainMode.WATCHLIST)
+            "📅 Wochenplan" -> selectMode(MainMode.SCHEDULE)
             "🎬 Alle Serien" -> selectMode(MainMode.GENRE, genre = "Alle")
             else -> selectMode(MainMode.GENRE, genre = selectedItem)
         }
@@ -313,6 +328,7 @@ class MainViewModel(
                 currentGenre = genre,
                 movies = emptyList(),
                 continueWatchingItems = emptyList(),
+                scheduleEntries = emptyList(),
                 lastLoadedPage = 1,
                 isEndOfList = false,
                 errorMessage = null,
@@ -322,9 +338,55 @@ class MainViewModel(
         loadContentBottom(isReset = true, delayMillis = SELECTION_DEBOUNCE_MS)
     }
 
-    fun refreshContinueWatching() {
+    fun selectScheduleDay(day: LocalDate) {
+        _uiState.update { it.copy(selectedScheduleDay = day) }
+    }
+
+    fun toggleScheduleWatchlistOnly() {
+        _uiState.update { it.copy(scheduleWatchlistOnly = !it.scheduleWatchlistOnly) }
+    }
+
+    fun openScheduleEntry(entry: CalendarEntry, open: (Movie) -> Unit) {
+        val contentId = entry.content_id
+        if (contentId == null) {
+            viewModelScope.launch { _events.emit(MainEvent.ShowToast("„${entry.title}“ wird gerade eingelesen, bitte gleich nochmal versuchen")) }
+            return
+        }
+        open(Movie(contentId, entry.title, "", entry.cover_url.orEmpty(), "", null, entry.source))
+    }
+
+    private suspend fun loadSchedule() {
+        repository.getCalendar()
+            .onSuccess { entries -> applySchedule(entries) }
+            .onFailure { handleMovieError(it, 1) }
+    }
+
+    private fun applySchedule(entries: List<CalendarEntry>) {
+        if (_uiState.value.mode != MainMode.SCHEDULE) return
+        val now = today()
+        val lastDate = entries.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.maxOrNull()
+        val end = listOfNotNull(now.plusDays(SCHEDULE_DAYS_AHEAD), lastDate?.coerceAtMost(now.plusDays(SCHEDULE_MAX_DAYS_AHEAD))).max()
+        val days = generateSequence(now.minusDays(SCHEDULE_DAYS_BACK)) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
+        _uiState.update {
+            it.copy(
+                scheduleEntries = entries,
+                scheduleDays = days,
+                selectedScheduleDay = it.selectedScheduleDay?.takeIf { day -> day in days } ?: now,
+                isLoading = false,
+                errorMessage = if (entries.isEmpty()) "Für diese Quelle gibt es keinen Wochenplan" else null,
+                canRetry = false
+            )
+        }
+    }
+
+    fun refreshOnResume() {
         val state = _uiState.value
-        if (state.mode != MainMode.CONTINUE_WATCHING || state.isLoading || state.isInitializing) return
+        if (state.isLoading || state.isInitializing) return
+        if (state.mode == MainMode.SCHEDULE) {
+            viewModelScope.launch { repository.getCalendar().onSuccess { res -> applySchedule(res) } }
+            return
+        }
+        if (state.mode != MainMode.CONTINUE_WATCHING) return
         viewModelScope.launch {
             progressSync.awaitPending()
             repository.getContinueWatching().onSuccess { res ->
@@ -424,6 +486,7 @@ class MainViewModel(
                             handleMovieError(error, pageToLoad)
                         }
                 }
+                MainMode.SCHEDULE -> loadSchedule()
                 MainMode.WATCHLIST -> {
                     repository.getWatchlist(pageToLoad)
                         .onSuccess { res ->
@@ -538,7 +601,10 @@ class MainViewModel(
 
     companion object {
         private const val SELECTION_DEBOUNCE_MS = 200L
-        private val BASE_SIDEBAR_ITEMS = listOf("📺 Weiterschauen", "⭐ Meine Watchlist", "🎬 Alle Serien")
+        private const val SCHEDULE_DAYS_BACK = 2L
+        private const val SCHEDULE_DAYS_AHEAD = 6L
+        private const val SCHEDULE_MAX_DAYS_AHEAD = 13L
+        private val BASE_SIDEBAR_ITEMS = listOf("📺 Weiterschauen", "⭐ Meine Watchlist", "📅 Wochenplan", "🎬 Alle Serien")
     }
 
     class Factory(

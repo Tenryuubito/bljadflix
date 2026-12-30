@@ -2,6 +2,7 @@ package com.shadow.firetv.core.data
 
 import com.shadow.firetv.core.model.AppVersionResponse
 import com.shadow.firetv.core.model.AuthStatusResponse
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Episode
 import com.shadow.firetv.core.model.LoginRequest
@@ -105,6 +106,9 @@ class MovieRepositoryImpl(
 
     override suspend fun getContinueWatching(): Result<List<ContinueWatchingItem>> =
         safeApiCall { api.getContinueWatching() }
+
+    override suspend fun getCalendar(): Result<List<CalendarEntry>> =
+        safeApiCall { api.getCalendar(sourceId()) }
 
     override suspend fun hideContinueWatching(contentId: Int, source: String?): Result<Unit> =
         safeApiCall { api.hideContinueWatching(contentId, sourceId(source)) }

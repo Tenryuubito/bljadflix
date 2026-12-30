@@ -74,6 +74,9 @@ class MainActivity : AppCompatActivity() {
             onMovieClick = ::openSeries,
             onContinueClick = ::openPlayer,
             onContinueOptions = { optionsItem.value = it },
+            onScheduleDay = viewModel::selectScheduleDay,
+            onScheduleWatchlistToggle = viewModel::toggleScheduleWatchlistOnly,
+            onScheduleClick = { viewModel.openScheduleEntry(it, ::openSeries) },
             onLoadMore = { viewModel.loadContentBottom() },
             onRetry = viewModel::retry
         )
@@ -225,7 +228,7 @@ class MainActivity : AppCompatActivity() {
         }
         viewModel.checkAuthStatus()
         viewModel.refreshState()
-        viewModel.refreshContinueWatching()
+        viewModel.refreshOnResume()
         updateViewModel.checkForUpdate()
     }
 

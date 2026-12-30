@@ -56,6 +56,16 @@
     <string name="btn_retry">Erneut versuchen</string>
     <string name="dialog_cancel">Abbrechen</string>
     <string name="continue_watching_hint">Tipp: OK gedrückt halten oder ☰ drücken für weitere Optionen</string>
+    <string name="main_title_schedule">Wochenplan</string>
+    <string name="nav_watchlist_short">Watchlist</string>
+    <string name="schedule_hint">Neue Folgen sind meist innerhalb eines Tages verfügbar</string>
+    <string name="schedule_yesterday">Gestern</string>
+    <string name="schedule_today">Heute</string>
+    <string name="schedule_tomorrow">Morgen</string>
+    <string name="schedule_available">Verfügbar</string>
+    <string name="schedule_watchlist_only">Nur Watchlist</string>
+    <string name="schedule_day_empty">An diesem Tag erscheinen keine neuen Folgen</string>
+    <string name="schedule_episode">S%1$d · F%2$d</string>
     <string name="continue_watching_hint_touch">Tipp: Lange drücken für weitere Optionen</string>
     <string name="continue_option_play">▶ Weiterschauen (S%1$dE%2$d)</string>
     <string name="continue_option_series">Zur Serie</string>

@@ -2,6 +2,7 @@ package com.shadow.firetv.core.network
 
 import com.shadow.firetv.core.model.AppVersionResponse
 import com.shadow.firetv.core.model.AuthStatusResponse
+import com.shadow.firetv.core.model.CalendarEntry
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Episode
 import com.shadow.firetv.core.model.LoginRequest
@@ -82,6 +83,9 @@ interface MovieApi {
 
     @POST("progress")
     suspend fun updateProgress(@Body request: ProgressRequest)
+
+    @GET("calendar")
+    suspend fun getCalendar(@Query("source") source: String? = null): List<CalendarEntry>
 
     @GET("continue-watching")
     suspend fun getContinueWatching(): List<ContinueWatchingItem>

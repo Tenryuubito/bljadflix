@@ -10,6 +10,20 @@ data class Movie(
     val source: String? = null
 )
 
+data class CalendarEntry(
+    val date: String,
+    val time: String,
+    val title: String,
+    val season: Int,
+    val episode: Int,
+    val languages: List<String> = emptyList(),
+    val released: Boolean,
+    val source: String,
+    val content_id: Int? = null,
+    val cover_url: String? = null,
+    val is_watchlisted: Boolean = false
+)
+
 data class StreamResponse(
     val stream_url: String,
     val headers: Map<String, String>
