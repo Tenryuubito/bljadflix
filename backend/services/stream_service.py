@@ -19,6 +19,20 @@ COMMON_HEADERS = {
 STREAM_CACHE_SECONDS = 7200
 
 
+REDIRECT_PATTERN = re.compile(r"window\.location\.href\s*=\s*['\"](https?://[^'\"]+)['\"]")
+REDIRECT_PAGE_MAX_BYTES = 5000
+
+
+def _preferred_provider_chip(soup: BeautifulSoup):
+    for row in soup.select('div.provider-row'):
+        lang = row.select_one('.provider-row__lang')
+        is_german = row.select_one('.fi-de') is not None or (lang and lang.get_text(strip=True).lower() == 'deutsch')
+        chip = row.find(attrs={'data-provider-chip': True, 'data-p': True})
+        if is_german and chip:
+            return chip
+    return soup.find('div', attrs={'data-provider-chip': True}) or soup.find(attrs={'data-p': True})
+
+
 def _source_headers(source_url: str) -> dict:
     parsed = urlparse(source_url)
     headers = dict(COMMON_HEADERS)
@@ -70,7 +84,7 @@ class StreamService:
         soup = BeautifulSoup(response.text, 'lxml')
         stream_url = source_url
 
-        chip = soup.find('div', attrs={'data-provider-chip': True}) or soup.find(attrs={'data-p': True})
+        chip = _preferred_provider_chip(soup)
         if chip and chip.get('data-p'):
             open_mint = f"{origin}/n"
             for sc in soup.find_all('script'):
@@ -141,7 +155,7 @@ class StreamService:
                     hoster_res = session.get(hoster_url, headers=headers, timeout=10)
                     hoster_res.raise_for_status()
 
-                    redirect_match = re.search(r"window\.location\.href\s*=\s*['\"](https?://[^'\"]+)['\"]", hoster_res.text)
+                    redirect_match = REDIRECT_PATTERN.search(hoster_res.text)
                     if redirect_match:
                         final_hoster_url = redirect_match.group(1)
                         hoster_parsed = urlparse(final_hoster_url)
@@ -179,8 +193,12 @@ class StreamService:
                         re.search(r'src\s*:\s*["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']', h_res.text) or
                         re.search(r'<source\s+src=["\'](https?://[^"\']+)["\']', h_res.text)
                     )
+                    js_redirect = REDIRECT_PATTERN.search(h_res.text) if len(h_res.text) < REDIRECT_PAGE_MAX_BYTES else None
                     if media_match:
                         stream_url = media_match.group(1)
+                    elif js_redirect:
+                        stream_url = js_redirect.group(1)
+                        headers.update({"Referer": source_url, "Origin": origin})
             except Exception:
                 pass
 

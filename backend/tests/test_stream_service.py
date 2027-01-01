@@ -131,5 +131,60 @@ class TestStreamService(unittest.TestCase):
         self.assertIn("stream_url", result)
         self.assertEqual(result["stream_url"], "https://filmo.to/embed/player_token_abc_456.mp4")
 
+    @patch('requests.Session')
+    def test_resolve_stream_follows_hoster_javascript_redirect(self, mock_session_cls):
+        mock_session = MagicMock()
+        mock_session_cls.return_value = mock_session
+
+        ep_page_res = MagicMock()
+        ep_page_res.status_code = 200
+        ep_page_res.text = '<div data-provider-chip="true" data-p="payload">Play</div>'
+
+        mint_post_res = MagicMock()
+        mint_post_res.status_code = 200
+        mint_post_res.json.return_value = {"x": "token"}
+
+        embed_res = MagicMock()
+        embed_res.status_code = 200
+        embed_res.url = "https://voe.sx/e/abc123"
+
+        redirect_page = MagicMock()
+        redirect_page.status_code = 200
+        redirect_page.text = "<script>window.location.href = 'https://mirror.example/e/abc123';</script>"
+
+        mock_session.get.side_effect = [ep_page_res, embed_res, redirect_page]
+        mock_session.post.return_value = mint_post_res
+
+        result = self.stream_service.resolve_stream(episode_id=20, source="filmo")
+
+        self.assertEqual(result["stream_url"], "https://mirror.example/e/abc123")
+        self.assertEqual(result["headers"]["Referer"], "https://filmo.to/movies/test-film")
+
+    @patch('requests.Session')
+    def test_filmo_prefers_german_provider_row(self, mock_session_cls):
+        mock_session = MagicMock()
+        mock_session_cls.return_value = mock_session
+
+        ep_page_res = MagicMock()
+        ep_page_res.status_code = 200
+        ep_page_res.text = """
+        <div class="provider-row"><span class="fi fi-gb"></span><span class="provider-row__lang">English</span>
+            <div data-provider-chip data-p="english_payload">VOE</div></div>
+        <div class="provider-row"><span class="fi fi-de"></span><span class="provider-row__lang">Deutsch</span>
+            <div data-provider-chip data-p="german_payload">VOE</div></div>
+        """
+        mint_post_res = MagicMock()
+        mint_post_res.status_code = 200
+        mint_post_res.json.return_value = {"x": "token"}
+        embed_res = MagicMock()
+        embed_res.status_code = 200
+        embed_res.url = "https://filmo.to/embed/german.mp4"
+        mock_session.get.side_effect = [ep_page_res, embed_res]
+        mock_session.post.return_value = mint_post_res
+
+        self.stream_service.resolve_stream(episode_id=20, source="filmo")
+
+        self.assertEqual(mock_session.post.call_args.kwargs["json"], {"p": "german_payload"})
+
 if __name__ == "__main__":
     unittest.main()
