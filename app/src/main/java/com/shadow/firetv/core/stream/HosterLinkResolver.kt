@@ -1,5 +1,7 @@
 package com.shadow.firetv.core.stream
 
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.shadow.firetv.core.model.StreamResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,6 +11,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 data class HosterLink(
@@ -43,6 +46,19 @@ class HosterLinkResolver(
         }
     }
 
+    suspend fun extractDirectMedia(pageUrl: String, referer: String?): StreamResponse? = withContext(Dispatchers.IO) {
+        runCatching<StreamResponse?> {
+            var url = HttpUrl.parse(pageUrl)
+            repeat(MAX_PAGE_HOPS) {
+                val current = url ?: return@runCatching null
+                val (finalUrl, html) = fetch(current, referer)
+                decodeVoeSource(html)?.let { return@runCatching StreamResponse(stream_url = it, headers = mapOf("Referer" to finalUrl)) }
+                url = JS_REDIRECT_REGEX.find(html)?.groupValues?.get(1)?.let { HttpUrl.parse(it) }
+            }
+            null
+        }.getOrNull()
+    }
+
     private fun fetch(url: HttpUrl, referer: String?): Pair<String, String> {
         val builder = Request.Builder()
             .url(url)
@@ -64,6 +80,10 @@ class HosterLinkResolver(
 
         private val LI_REGEX = Regex("""<li\b([^>]*\bdata-link-target\s*=[^>]*)>(.*?)</li>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         private val H4_REGEX = Regex("""<h4[^>]*>\s*([^<]+?)\s*</h4>""", RegexOption.IGNORE_CASE)
+        private const val MAX_PAGE_HOPS = 2
+        private val VOE_JUNK = listOf("@$", "^^", "~@", "%?", "*~", "!!", "#&")
+        private val VOE_JSON_REGEX = Regex("""<script type="application/json">\s*\["([^"]+)"]\s*</script>""")
+        private val JS_REDIRECT_REGEX = Regex("""window\.location\.href\s*=\s*['"](https?://[^'"]+)['"]""")
         private val IFRAME_REGEX = Regex("""<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         private val defaultClient: OkHttpClient by lazy {
@@ -99,6 +119,23 @@ class HosterLinkResolver(
             return IFRAME_REGEX.findAll(html)
                 .map { it.groupValues[1] }
                 .firstOrNull { it.isNotBlank() && it != "about:blank" }
+        }
+
+        fun decodeVoeSource(html: String): String? = runCatching {
+            val encoded = VOE_JSON_REGEX.find(html)?.groupValues?.get(1) ?: return@runCatching null
+            var text = encoded.map(::rot13).joinToString("")
+            VOE_JUNK.forEach { text = text.replace(it, "") }
+            val shifted = String(base64(text), Charsets.ISO_8859_1).map { it - 3 }.joinToString("").reversed()
+            val json = Gson().fromJson(String(base64(shifted), Charsets.UTF_8), JsonObject::class.java)
+            json.get("source")?.asString?.takeIf { it.startsWith("http") }
+        }.getOrNull()
+
+        private fun base64(text: String): ByteArray = Base64.getDecoder().decode(text + "=".repeat((4 - text.length % 4) % 4))
+
+        private fun rot13(c: Char): Char = when (c) {
+            in 'a'..'z' -> 'a' + (c - 'a' + 13) % 26
+            in 'A'..'Z' -> 'A' + (c - 'A' + 13) % 26
+            else -> c
         }
 
         private fun attribute(attributes: String, name: String): String? {

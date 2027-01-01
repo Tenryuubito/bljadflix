@@ -304,6 +304,7 @@ class PlayerActivity : AppCompatActivity() {
                     (function() {
                         var ended = window.__videoEnded || '0';
                         var v = $ACTIVE_VIDEO_JS;
+                        if (v && v.error) return 'error';
                         var videoState = v ? v.currentTime + ',' + v.duration + ',' + (v.paused ? '1' : '0') + ',' + ended : '';
                         if (v && v.duration > 0) return videoState;
                         try {
@@ -319,6 +320,10 @@ class PlayerActivity : AppCompatActivity() {
                 """.trimIndent()
                 ) { result ->
                     val cleanResult = result?.replace("\"", "") ?: ""
+                    if (cleanResult == "error") {
+                        viewModel.onDirectStreamFailed()
+                        return@evaluateJavascript
+                    }
                     if (cleanResult.isNotEmpty() && cleanResult != "null") {
                         val parts = cleanResult.split(",")
                         if (parts.size >= 4) {

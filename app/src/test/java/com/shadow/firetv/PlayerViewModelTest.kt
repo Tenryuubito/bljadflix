@@ -38,6 +38,7 @@ class PlayerViewModelTest {
     fun setup() {
         sourceManager.setSelectedSource(StreamingSource.STO)
         coEvery { hosterLinkResolver.resolve(any(), any()) } returns Result.failure(Exception("Kein Hoster"))
+        coEvery { hosterLinkResolver.extractDirectMedia(any(), any()) } returns null
         viewModel = PlayerViewModel(repository, hosterLinkResolver, sourceManager)
     }
 
@@ -109,6 +110,26 @@ class PlayerViewModelTest {
         val state = viewModel.uiState.value
         assertEquals("https://vidmoly.to/e/second", state.streamUrl)
         assertEquals(1, state.hosterSkip)
+    }
+
+    @Test
+    fun `direct media from hoster page is played and falls back to page on error`() = runTest {
+        val page = StreamResponse("https://voe.example/e/abc", mapOf("Referer" to "https://filmo.to/movies/x"))
+        val direct = StreamResponse("https://cdn.example/master.m3u8", mapOf("Referer" to "https://voe.example/e/abc"))
+        coEvery { repository.getEpisodes(1) } returns Result.success(mapOf("1" to listOf(Episode(10, 1, "Film"))))
+        coEvery { repository.resolveStream(10) } returns Result.success(page)
+        coEvery { hosterLinkResolver.extractDirectMedia(page.stream_url, "https://filmo.to/movies/x") } returns direct
+
+        viewModel.initPlayer(contentId = 1, episodeId = 10)
+        assertEquals(direct.stream_url, viewModel.uiState.value.streamUrl)
+
+        viewModel.onDirectStreamFailed()
+        assertEquals(page.stream_url, viewModel.uiState.value.streamUrl)
+        assertEquals(page.headers, viewModel.uiState.value.streamHeaders)
+
+        val token = viewModel.uiState.value.streamToken
+        viewModel.onDirectStreamFailed()
+        assertEquals(token, viewModel.uiState.value.streamToken)
     }
 
     @Test

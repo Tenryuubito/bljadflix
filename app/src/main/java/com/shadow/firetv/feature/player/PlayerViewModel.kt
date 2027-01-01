@@ -87,6 +87,7 @@ class PlayerViewModel(
     private var pendingResumeTarget: Float? = null
     private var countdownJob: Job? = null
     private var streamJob: Job? = null
+    private var fallbackStream: StreamResponse? = null
 
     fun initPlayer(contentId: Int, episodeId: Int, source: String? = null, seriesTitle: String = "") {
         _uiState.update { it.copy(contentId = contentId, episodeId = episodeId, source = source, seriesTitle = seriesTitle) }
@@ -124,6 +125,7 @@ class PlayerViewModel(
     fun loadStream(episodeId: Int, hosterSkip: Int = 0) {
         countdownJob?.cancel()
         streamJob?.cancel()
+        fallbackStream = null
         pollCount = 0
         resumeHandled = false
         resumeWaitPolls = 0
@@ -148,10 +150,13 @@ class PlayerViewModel(
             val result = if (hosterSkip > 0) resolveOnDevice(episodeId, hosterSkip) else resolveStream(episodeId)
             result
                 .onSuccess { res ->
+                    val direct = if (isMediaUrl(res.stream_url)) null else hosterLinkResolver.extractDirectMedia(res.stream_url, res.headers["Referer"])
+                    fallbackStream = direct?.let { res }
+                    val stream = direct ?: res
                     _uiState.update {
                         it.copy(
-                            streamUrl = res.stream_url,
-                            streamHeaders = res.headers,
+                            streamUrl = stream.stream_url,
+                            streamHeaders = stream.headers,
                             streamToken = it.streamToken + 1,
                             isLoading = false
                         )
@@ -162,6 +167,19 @@ class PlayerViewModel(
                     _uiState.update { it.copy(isLoading = false, errorMessage = message) }
                 }
         }
+    }
+
+    fun onDirectStreamFailed() {
+        val fallback = fallbackStream ?: return
+        fallbackStream = null
+        _uiState.update {
+            it.copy(streamUrl = fallback.stream_url, streamHeaders = fallback.headers, streamToken = it.streamToken + 1)
+        }
+    }
+
+    private fun isMediaUrl(url: String): Boolean {
+        val path = url.substringBefore('?').lowercase()
+        return path.endsWith(".m3u8") || path.endsWith(".mp4")
     }
 
     fun retry() {

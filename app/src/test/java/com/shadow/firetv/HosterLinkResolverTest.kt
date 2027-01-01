@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
 
 class HosterLinkResolverTest {
 
@@ -122,5 +123,54 @@ class HosterLinkResolverTest {
         val result = HosterLinkResolver(client).resolve("https://aniworld.to/anime/stream/test/staffel-1/episode-1")
 
         assertTrue(result.isFailure)
+    }
+
+    private fun encodeVoe(json: String): String {
+        val step1 = Base64.getEncoder().encodeToString(json.toByteArray()).reversed().map { it + 3 }.joinToString("")
+        val step2 = Base64.getEncoder().encodeToString(step1.toByteArray(Charsets.ISO_8859_1)).trimEnd('=')
+        val withJunk = step2.chunked(5).joinToString("^^")
+        return withJunk.map {
+            when (it) {
+                in 'a'..'z' -> 'a' + (it - 'a' + 13) % 26
+                in 'A'..'Z' -> 'A' + (it - 'A' + 13) % 26
+                else -> it
+            }
+        }.joinToString("")
+    }
+
+    private fun voePage(source: String) =
+        "<script>var source='https://test.example/demo.mp4';</script><script type=\"application/json\">[\"${encodeVoe("""{"title":"Film","source":"$source"}""")}\"]</script>"
+
+    @Test
+    fun `decodeVoeSource reads the obfuscated media source`() {
+        assertEquals("https://cdn.example/hls/master.m3u8?t=abc", HosterLinkResolver.decodeVoeSource(voePage("https://cdn.example/hls/master.m3u8?t=abc")))
+        assertNull(HosterLinkResolver.decodeVoeSource("<html><body>kein Player</body></html>"))
+        assertNull(HosterLinkResolver.decodeVoeSource("<script type=\"application/json\">[\"kaputt\"]</script>"))
+    }
+
+    @Test
+    fun `extractDirectMedia follows javascript redirect and uses hoster page as referer`() = runTest {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val body = if (request.url().host() == "voe.example") {
+                    "<script>window.location.href = 'https://mirror.example/e/abc';</script>"
+                } else {
+                    voePage("https://cdn.example/master.m3u8")
+                }
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(ResponseBody.create(MediaType.parse("text/html"), body))
+                    .build()
+            }
+            .build()
+
+        val media = HosterLinkResolver(client).extractDirectMedia("https://voe.example/e/abc", "https://filmo.to/")
+
+        assertEquals("https://cdn.example/master.m3u8", media?.stream_url)
+        assertEquals("https://mirror.example/e/abc", media?.headers?.get("Referer"))
     }
 }
