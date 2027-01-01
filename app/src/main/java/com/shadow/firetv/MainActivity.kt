@@ -2,7 +2,6 @@ package com.shadow.firetv
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -26,11 +25,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.shadow.firetv.core.model.ContinueWatchingItem
 import com.shadow.firetv.core.model.Movie
-import com.shadow.firetv.core.settings.AppSettings
 import com.shadow.firetv.core.ui.components.DialogAction
 import com.shadow.firetv.core.ui.components.TvDialog
 import com.shadow.firetv.core.ui.theme.BljadflixTheme
 import com.shadow.firetv.feature.auth.LoginActivity
+import com.shadow.firetv.feature.main.IntroViewModel
 import com.shadow.firetv.feature.main.MainActions
 import com.shadow.firetv.feature.main.MainEvent
 import com.shadow.firetv.feature.main.MainScreen
@@ -50,22 +49,12 @@ class MainActivity : AppCompatActivity() {
         UpdateViewModel.Factory(File(File(cacheDir, "updates"), "bljadflix-update.apk"))
     }
 
-    private var isSplashAnimDone = false
-    private var isIntroAudioDone = false
-    private var isInitialDataLoaded = false
-    private var mediaPlayer: MediaPlayer? = null
-    private val isSplashVisible = mutableStateOf(true)
+    private val introViewModel: IntroViewModel by viewModels()
     private val optionsItem = mutableStateOf<ContinueWatchingItem?>(null)
     private var awaitingInstallPermission = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        if (AppSettings.getInstance(this).isIntroEnabled()) {
-            playIntro()
-        } else {
-            isIntroAudioDone = true
-        }
 
         val actions = MainActions(
             onSidebarSelect = viewModel::selectSidebarIndex,
@@ -85,14 +74,11 @@ class MainActivity : AppCompatActivity() {
             BljadflixTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val update by updateViewModel.uiState.collectAsStateWithLifecycle()
-                val splashVisible by isSplashVisible
+                val splashVisible by introViewModel.splashVisible.collectAsStateWithLifecycle()
                 val options by optionsItem
 
                 LaunchedEffect(state.isInitializing) {
-                    if (!state.isInitializing) {
-                        isInitialDataLoaded = true
-                        checkSplashAndHide()
-                    }
+                    if (!state.isInitializing) introViewModel.onDataLoaded()
                 }
 
                 Box {
@@ -101,10 +87,9 @@ class MainActivity : AppCompatActivity() {
                         SplashOverlay(
                             progressPercent = state.initProgressPercent,
                             statusText = state.initStepDescription,
-                            onAnimationDone = {
-                                isSplashAnimDone = true
-                                checkSplashAndHide()
-                            }
+                            animate = !introViewModel.isAnimationDone,
+                            onAnimationDone = introViewModel::onAnimationDone,
+                            onSkip = introViewModel::skip
                         )
                     }
                 }
@@ -306,62 +291,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (isSplashVisible.value && event.keyCode != KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) skipIntro()
+        if (introViewModel.splashVisible.value && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) introViewModel.skip()
             return true
         }
         return super.dispatchKeyEvent(event)
-    }
-
-    private fun playIntro() {
-        try {
-            val player = MediaPlayer.create(this, R.raw.bljadflix_intro)
-            if (player == null) {
-                isIntroAudioDone = true
-                return
-            }
-            mediaPlayer = player
-            player.setOnCompletionListener { mp -> onIntroFinished(mp) }
-            player.setOnErrorListener { mp, _, _ ->
-                onIntroFinished(mp)
-                true
-            }
-            player.start()
-        } catch (_: Exception) {
-            isIntroAudioDone = true
-        }
-    }
-
-    private fun onIntroFinished(mp: MediaPlayer) {
-        mp.release()
-        if (mediaPlayer === mp) mediaPlayer = null
-        isIntroAudioDone = true
-        checkSplashAndHide()
-    }
-
-    private fun skipIntro() {
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {
-        }
-        mediaPlayer = null
-        isIntroAudioDone = true
-        isSplashAnimDone = true
-        checkSplashAndHide()
-    }
-
-    private fun checkSplashAndHide() {
-        if (isSplashAnimDone && isIntroAudioDone && isInitialDataLoaded) isSplashVisible.value = false
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            mediaPlayer?.release()
-            mediaPlayer = null
-        } catch (_: Exception) {
-        }
     }
 
     companion object {

@@ -71,6 +71,7 @@
     <string name="continue_option_series">Zur Serie</string>
     <string name="continue_option_remove">Aus „Weiterschauen“ entfernen</string>
     <string name="splash_skip_hint">Beliebige Taste drücken, um das Intro zu überspringen</string>
+    <string name="splash_skip_hint_touch">Tippen, um das Intro zu überspringen</string>
     <string name="settings_intro">Intro beim Start</string>
 
     <string name="seek_offset_forward">+%1$d s</string>
