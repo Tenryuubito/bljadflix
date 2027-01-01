@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
-import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.View
 import android.webkit.WebChromeClient
@@ -50,6 +49,7 @@ import com.shadow.firetv.feature.player.PlayerViewModel
 import com.shadow.firetv.feature.player.SeekAccelerator
 import com.shadow.firetv.feature.player.formatPlaybackTime
 import java.io.ByteArrayInputStream
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -204,6 +204,9 @@ class PlayerActivity : AppCompatActivity() {
         }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                if (request?.url?.host == ASSET_HOST && request.url.path == HLS_SCRIPT_PATH) {
+                    return WebResourceResponse("application/javascript", "utf-8", assets.open(HLS_SCRIPT_ASSET))
+                }
                 if (!AdBlocker.isAdHost(request?.url?.host)) return null
                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
@@ -287,10 +290,18 @@ class PlayerActivity : AppCompatActivity() {
             webView.loadUrl(url, headers)
             return
         }
-        val src = TextUtils.htmlEncode(url)
+        val video = "<video id=\"v\" autoplay playsinline style=\"position:fixed;top:0;left:0;width:100%;height:100%;background:#000\"></video>"
+        val player = if (path.endsWith(".m3u8")) {
+            "<script src=\"https://$ASSET_HOST$HLS_SCRIPT_PATH\"></script><script>" +
+                "var v=document.getElementById('v');var src=${JSONObject.quote(url)};" +
+                "if(window.Hls&&Hls.isSupported()){var h=new Hls();" +
+                "h.on(Hls.Events.ERROR,function(e,d){if(d.fatal){window.__bljadflixStreamError='1';}});" +
+                "h.loadSource(src);h.attachMedia(v);}else{v.src=src;}</script>"
+        } else {
+            "<script>document.getElementById('v').src=${JSONObject.quote(url)};</script>"
+        }
         val html = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width\"></head>" +
-            "<body style=\"margin:0;background:#000\"><video src=\"$src\" autoplay playsinline " +
-            "style=\"position:fixed;top:0;left:0;width:100%;height:100%;background:#000\"></video></body></html>"
+            "<body style=\"margin:0;background:#000\">$video$player</body></html>"
         webView.loadDataWithBaseURL(headers["Referer"] ?: url, html, "text/html", "utf-8", null)
     }
 
@@ -304,7 +315,7 @@ class PlayerActivity : AppCompatActivity() {
                     (function() {
                         var ended = window.__videoEnded || '0';
                         var v = $ACTIVE_VIDEO_JS;
-                        if (v && v.error) return 'error';
+                        if ((v && v.error) || window.__bljadflixStreamError) return 'error';
                         var videoState = v ? v.currentTime + ',' + v.duration + ',' + (v.paused ? '1' : '0') + ',' + ended : '';
                         if (v && v.duration > 0) return videoState;
                         try {
@@ -497,6 +508,9 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val BLANK_PAGE = "about:blank"
+        private const val ASSET_HOST = "bljadflix.assets"
+        private const val HLS_SCRIPT_PATH = "/hls.min.js"
+        private const val HLS_SCRIPT_ASSET = "hls.min.js"
         private const val DPAD_SEEK_SECONDS = 10
         private const val MEDIA_SEEK_SECONDS = 30
         private const val SEEK_APPLY_DELAY_MS = 500L
